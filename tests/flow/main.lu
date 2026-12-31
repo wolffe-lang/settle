@@ -105,6 +105,7 @@ fn main() -> int {
     flow.pick(mut f, 0)
     flow.press(mut f, "/in/buttons/next")
     check("flow.cannot.use", told(f), "choose")
+    f = choosing()
     flow.pick(mut f, 1)
     flow.press(mut f, "/in/buttons/next")
     check("flow.looking", "{told(f)} {f.target}", "looking plan 2 vda")
