@@ -1,5 +1,6 @@
 //! words: every sentence of the installer's pages, made from what the engine said. Nothing here decides anything.
 
+use bar
 use review
 
 /// A line that says what the lines after it are.
@@ -54,6 +55,22 @@ pub fn facts(d: review.Disk) -> str {
 pub fn choice(d: review.Disk) -> str {
     if !d.chosen { return "This disk cannot be used: {d.because}." }
     "Everything on this disk will be erased. The next page shows what is on it. Nothing is written yet."
+}
+
+/// Beside the strip of a disk with more partitions than can be drawn.
+pub const JOINED: str = "Small partitions are joined here. The list names each."
+
+/// What becomes of a piece of the disk.
+pub fn fate(n: int) -> str {
+    if n == bar.LOST {
+        "Erased"
+    } else if n == bar.NEW {
+        "New"
+    } else if n == bar.KEPT {
+        "Stays"
+    } else {
+        "Free"
+    }
 }
 
 /// What an install does to the contents of this disk.

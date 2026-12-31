@@ -1,6 +1,7 @@
 //! flow: which page the person is at, and what the engine is to be asked next. It knows no window, program or clock: it is told
 //! what was pressed and what the engine answered.
 
+use bar
 use review
 use words
 
@@ -55,6 +56,9 @@ pub struct Flow {
     /// The review in sight, its list, and the row of it that the keyboard is at.
     pub shown: review.Answer,
     pub lines: List[words.Line],
+    /// The chosen disk as it is, and as the install would leave it.
+    pub now: List[bar.Piece],
+    pub later: List[bar.Piece],
     pub line: int,
     pub title: str,
     pub why: str,
@@ -81,6 +85,8 @@ pub fn begin(user: str) -> Flow {
         user: user,
         shown: review.broken(""),
         lines: List[words.Line](),
+        now: List[bar.Piece](),
+        later: List[bar.Piece](),
         line: -1,
         title: "",
         why: "",
@@ -161,6 +167,8 @@ pub fn answered(mut f: Flow, a: review.Answer) {
     }
     f.step = REVIEW
     f.lines = copy words.lines(a)
+    f.now = copy bar.joined(bar.before(a.disks[0]), bar.MOST)
+    f.later = copy bar.joined(bar.after(a), bar.MOST)
     f.line = -1
     f.shown = copy a
 }
