@@ -162,14 +162,11 @@ fn message(mut v: page.Page, f: flow.Flow) {
     told(mut v, if stopped then f.why else "This writes nothing to your disks.", theme.QUIET, false)
     page.space(mut v, page.FILL)
     begin_buttons(mut v)
-    let first = f.step == flow.READING || stopped && f.again
-    page.button(
-        mut v,
-        if first then "quit" else "back",
-        if first then "Quit" else "Back",
-        true,
-        false,
-    )
+    if flow.can_back(f) {
+        page.button(mut v, "back", "Back", true, false)
+    } else {
+        page.button(mut v, "quit", "Quit", true, false)
+    }
     page.space(mut v, page.FILL)
     if stopped && f.again { page.button(mut v, "again", "Check again", true, true) }
     page.end(mut v)

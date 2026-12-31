@@ -42,6 +42,8 @@ pub const PLAN: int = 2
 
 const GONE: str = "This disk has changed"
 
+const UNREAD: str = "The disks could not be read"
+
 /// Where the person is.
 pub struct Flow {
     pub step: int,
@@ -93,6 +95,11 @@ pub fn can_go(f: Flow) -> bool {
     f.at >= 0 && f.at < f.disks.len && f.disks[f.at].chosen
 }
 
+/// Whether there is a page to go back to. Without disks there is none, and the person can only leave.
+pub fn can_back(f: Flow) -> bool {
+    f.step != READING && !(f.step == STOPPED && f.title == UNREAD)
+}
+
 fn stop(mut f: Flow, title: str, why: str, again: bool) {
     f.step = STOPPED
     f.ask = NOTHING
@@ -104,7 +111,7 @@ fn stop(mut f: Flow, title: str, why: str, again: bool) {
 fn unread(mut f: Flow) {
     stop(
         mut f,
-        "The disks could not be read",
+        UNREAD,
         "The installer could not finish reading your disks. Nothing was written. Try again.",
         true,
     )
