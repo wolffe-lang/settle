@@ -1,0 +1,51 @@
+//! steps: how far an install is, from the lines that the engine writes to its progress file. They come in pieces, and a piece may end
+//! in the middle of a line. Nothing here reads a file or knows a window.
+
+/// Nothing has gone wrong and it has not ended.
+pub const GOING: int = 0
+
+/// Every step is on the disk and was checked.
+pub const DONE: int = 1
+
+/// It ended without that; `code` and `reason` say why.
+pub const FAILED: int = 2
+
+/// The lines make no sense. That says nothing about the install, which may go on.
+pub const UNKNOWN: int = 3
+
+/// How far it is.
+pub struct Steps {
+    pub state: int,
+    /// The step that runs, or ran last, by its name and number; 0 before the first.
+    pub phase: str,
+    pub step: int,
+    pub steps: int,
+    /// How many steps are on the disk, and the last of them, or "".
+    pub durable: int,
+    pub last: str,
+    pub code: str,
+    pub reason: str,
+    lines: int,
+    rest: List[byte],
+}
+
+/// Before the first line.
+pub fn begin() -> Steps {
+    Steps {
+        state: GOING,
+        phase: "",
+        step: 0,
+        steps: 0,
+        durable: 0,
+        last: "",
+        code: "",
+        reason: "",
+        lines: 0,
+        rest: List[byte](),
+    }
+}
+
+/// More of the file. Answers whether anything is different now.
+pub fn feed(mut _s: Steps, _more: List[byte]) -> bool {
+    false
+}
