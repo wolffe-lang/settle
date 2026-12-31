@@ -12,29 +12,39 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SMALL, LARGE = ("800x600", "1/1", "1280x800"), ("1280x1024", "2/1", "2000x1600")
 # The pointer goes to a corner of the screen, or its arrow would be on the picture.
-OPEN = "wait windows 1\nscreen {2} {3}\nresize {0} {1}\nwait size {0} {1}\nwait title Install PAX\npause 600\n"
-CHOSEN = "key down\nwait picture\npause 200\n"
-REVIEWED = CHOSEN + "key enter\npause 800\n"
-ASKED = REVIEWED + "key tab\npause 200\nkey enter\npause 400\n"
-YES = "key tab\npause 200\nkey enter\n"
+# Each page has a title of its own, and a step waits for that: how long the engine takes to start is nobody's to say. The picture of a
+# page comes right after its title, so only `SAVE` lets time pass.
+OPEN = "wait windows 1\nlimit 30000\nscreen {2} {3}\nresize {0} {1}\nwait size {0} {1}\n"
+SAVE = "pause 1500\nsave it\n"
+
+
+def at(title):
+    return f"wait title {title} - Install PAX\n"
+
+
+CHOSEN = at("Choose a disk") + "key down\n"
+REVIEWED = CHOSEN + "key enter\n" + at("Check what will be erased")
+ASKED = REVIEWED + "key tab\nkey enter\n" + at("Erase this disk?")
+YES = "key tab\nkey enter\n"
+BACK = at("Check what will be erased")
 # The name of a row, the size, what is in the engine's directory beside its usual answers, the steps, the picture that `save` must have
 # made, what the program prints, and what the engine was asked.
 DISKS, PLAN = "--choices", "--review --target nvme0n1 --user sam --games no"
 ROWS = [
-    ("window.choose", SMALL, {}, CHOSEN + "save it\n", "choose-one", None, [DISKS]),
-    ("window.choose.large", LARGE, {}, CHOSEN + "save it\n", "choose-one", None, [DISKS]),
-    ("window.review", SMALL, {}, REVIEWED + "save it\n", "review", None, [DISKS, PLAN]),
-    ("window.review.large", LARGE, {}, REVIEWED + "save it\n", "review", None, [DISKS, PLAN]),
-    ("window.ask", SMALL, {}, ASKED + "save it\n", "ask", None, [DISKS, PLAN]),
-    ("window.ask.large", LARGE, {}, ASKED + "save it\n", "ask", None, [DISKS, PLAN]),
+    ("window.choose", SMALL, {}, CHOSEN + SAVE, "choose-one", None, [DISKS]),
+    ("window.choose.large", LARGE, {}, CHOSEN + SAVE, "choose-one", None, [DISKS]),
+    ("window.review", SMALL, {}, REVIEWED + SAVE, "review", None, [DISKS, PLAN]),
+    ("window.review.large", LARGE, {}, REVIEWED + SAVE, "review", None, [DISKS, PLAN]),
+    ("window.ask", SMALL, {}, ASKED + SAVE, "ask", None, [DISKS, PLAN]),
+    ("window.ask.large", LARGE, {}, ASKED + SAVE, "ask", None, [DISKS, PLAN]),
     # Enter at once, or Escape, goes back, and the engine is asked nothing more.
-    ("window.ask.enter", SMALL, {}, ASKED + "key enter\npause 800\nsave it\n", "review", None, [DISKS, PLAN]),
-    ("window.ask.escape", SMALL, {}, ASKED + "key escape\npause 800\nsave it\n", "review", None, [DISKS, PLAN]),
+    ("window.ask.enter", SMALL, {}, ASKED + "key enter\n" + BACK + SAVE, "review", None, [DISKS, PLAN]),
+    ("window.ask.escape", SMALL, {}, ASKED + "key escape\n" + BACK + SAVE, "review", None, [DISKS, PLAN]),
     ("window.agreed", SMALL, {}, ASKED + YES + "wait exit 0\n", None, "agreed nvme0n1 " + "a" * 64, [DISKS, PLAN, PLAN]),
-    ("window.changed", SMALL, {"later": "other"}, ASKED + YES + "pause 800\nsave it\n", "changed", None, [DISKS, PLAN, PLAN]),
+    ("window.changed", SMALL, {"later": "other"}, ASKED + YES + at("This disk has changed") + SAVE, "changed", None, [DISKS, PLAN, PLAN]),
     ("window.closed", SMALL, {}, ASKED + "close\nwait exit 0\n", None, "left", [DISKS, PLAN]),
     # An engine that does not answer holds nothing up, and it does not outlive the window.
-    ("window.silent", SMALL, {"silent": None}, "key tab\npause 300\nsave it\nkey enter\nwait exit 0\n", "reading", "left", [DISKS]),
+    ("window.silent", SMALL, {"silent": None}, "wait title Install PAX\nkey tab\n" + SAVE + "key enter\nwait exit 0\n", "reading", "left", [DISKS]),
 ]
 
 
@@ -101,11 +111,11 @@ def once(program, server, row):
         cwd=at / "home", env={"PATH": "/usr/bin:/bin", "HOME": str(at / "home"), "SHELL": "/bin/sh", "LANG": "C.UTF-8"},
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     try:
-        out, _ = host.communicate(timeout=60)
+        out, _ = host.communicate(timeout=120)
     except subprocess.TimeoutExpired:
         os.killpg(host.pid, signal.SIGKILL)
         out, _ = host.communicate()
-        return "no end after 60 s: " + out[-600:]
+        return "no end after 120 s: " + out[-600:]
     wrong = "" if host.returncode == 0 else f"exit {host.returncode}: {out[-600:]}"
     if not wrong and says is not None and says not in out.splitlines():
         wrong = f"it printed {out[-600:]!r}"
