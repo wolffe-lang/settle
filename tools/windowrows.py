@@ -35,8 +35,8 @@ YES_INSTALL = ASKED + YES
 INSTALLING = YES_INSTALL + at("Installing PAX")
 REPORT = "installing REPORT.progress"
 DISKS, PLAN = "--choices", "--review --target nvme0n1 --user sam --games no"
-WHOLE = [DISKS, PLAN, PLAN, "--install --target nvme0n1 --user sam --games no --seed NAME "
-         f"--reviewed {ID} --person-agreed {ID} --progress REPORT.progress"]
+WHOLE = [DISKS, PLAN, PLAN, "--install --target nvme0n1 --user sam --games no "
+         f"--reviewed {ID} --person-agreed {ID} --seed NAME --progress REPORT.progress"]
 ROWS = [
     ("window.choose", SMALL, {}, CHOSEN + SAVE, "choose-one", None, [DISKS]),
     ("window.choose.large", LARGE, {}, CHOSEN + SAVE, "choose-one", None, [DISKS]),
