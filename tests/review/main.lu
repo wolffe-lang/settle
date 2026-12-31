@@ -24,6 +24,18 @@ fn told(a: review.Answer) -> str {
     s
 }
 
+// Where things are and how long, in bytes.
+fn placed(a: review.Answer) -> str {
+    if a.kind == review.BROKEN { return "broken: {a.wrong}" }
+    var s = ""
+    for d in a.disks {
+        s = s + "{d.disk} {d.bytes};"
+        for p in d.parts { s = s + " {p.start}+{p.bytes};" }
+    }
+    for w in a.writes { s = s + " {w.phase} {w.disk} {w.first}+{w.bytes};" }
+    s
+}
+
 fn head() -> str {
     "{{\"v\":1,\"record\":\"review\",\"id\":\"{ID}\",\"profile\":\"ext3\",\"games\":false}}\n"
 }
@@ -224,6 +236,38 @@ fn main() -> int {
         "broken: the list was cut short",
     )
     check("review.choices.empty", told(review.read(first + last.replace("2", "0"))), "choices")
+    check(
+        "review.bytes",
+        placed(review.read(usual() + end(1))),
+        "vda 2000; -1+9;sda 2000; -1+9; log vda 0+512;",
+    )
+    let start = usual().replace("\"slot\":2", "\"slot\":2,\"start\":\"700\"") + end(1)
+    check(
+        "review.start",
+        placed(review.read(start)),
+        "vda 2000; 700+9;sda 2000; 700+9; log vda 0+512;",
+    )
+    let two = usual().replace("[[\"0\",\"512\"]]", "[[\"0\",\"512\"],[\"1024\",\"8\"]]") + end(1)
+    check(
+        "review.ranges",
+        placed(review.read(two)),
+        "vda 2000; -1+9;sda 2000; -1+9; log vda 0+512; log vda 1024+8;",
+    )
+    check(
+        "review.start.odd",
+        placed(review.read(start.replace("700", "-7"))),
+        "broken: line 3 is not one of the list",
+    )
+    check(
+        "review.bytes.odd",
+        placed(review.read((usual() + end(1)).replace("2000", "many"))),
+        "broken: line 2 is not one of the list",
+    )
+    check(
+        "review.ranges.odd",
+        placed(review.read(two.replace("1024", ""))),
+        "broken: line 6 is not one of the list",
+    )
     // There is no most: each of them is there. With the word `long`, for the compiled program, they are a hundred thousand.
     let most = if env.args().len > 0 then 100000 else 100
     var many = head() + disk("vda", "erased")

@@ -18,6 +18,9 @@ pub const REFUSED: int = 3
 /// A partition of a disk.
 pub struct Part {
     pub slot: int,
+    /// Where it begins on its disk, in bytes, or -1 if the engine does not say.
+    pub start: int,
+    pub bytes: int,
     pub size: str,
     /// What was recognized on it, or "not recognized".
     pub system: str,
@@ -31,6 +34,7 @@ pub struct Disk {
     pub disk: str,
     pub model: str,
     pub serial: str,
+    pub bytes: int,
     pub size: str,
     /// "gpt", "mbr", "none" or "unreadable".
     pub table: str,
@@ -38,6 +42,17 @@ pub struct Disk {
     pub chosen: bool,
     pub because: str,
     pub parts: List[Part],
+}
+
+/// A stretch of a disk that an install writes.
+pub struct Write {
+    /// The step that writes it.
+    pub phase: str,
+    pub disk: str,
+    pub first: int,
+    pub bytes: int,
+    /// The size of all that this step writes.
+    pub size: str,
 }
 
 /// All that was said.
@@ -55,6 +70,8 @@ pub struct Answer {
     pub disks: List[Disk],
     /// The install log is also kept on the stick.
     pub logs: bool,
+    /// Every stretch that is written, in the order of the steps.
+    pub writes: List[Write],
 }
 
 /// An answer that could not be read, and why.
@@ -69,6 +86,7 @@ pub fn broken(why: str) -> Answer {
         games: false,
         disks: List[Disk](),
         logs: false,
+        writes: List[Write](),
     }
 }
 
@@ -132,6 +150,7 @@ fn take_disk(mut r: Reader, v: json.Value) -> () ! {odd} {
         disk: text(v, "disk")?,
         model: text(v, "model")?,
         serial: text(v, "serial")?,
+        bytes: 0,
         size: text(v, "size")?,
         table: text(v, "table")?,
         chosen: chosen,
@@ -150,6 +169,8 @@ fn take_volume(mut r: Reader, v: json.Value) -> () ! {odd} {
     }
     let p = Part {
         slot: number(v, "slot")?,
+        start: -1,
+        bytes: 0,
         size: text(v, "size")?,
         system: text(v, "system")?,
         name: text(v, "name")?,

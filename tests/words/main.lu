@@ -19,6 +19,7 @@ fn disk(
         disk: "vda",
         model: model,
         serial: serial,
+        bytes: 0,
         size: "1.0 TB",
         table: table,
         chosen: chosen,
@@ -30,7 +31,7 @@ fn disk(
 }
 
 fn part(slot: int, name: str, system: str) -> review.Part {
-    review.Part { slot: slot, size: "0.5 GB", system: system, name: name }
+    review.Part { slot: slot, start: -1, bytes: 0, size: "0.5 GB", system: system, name: name }
 }
 
 fn all(a: review.Answer) -> str {
