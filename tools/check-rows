@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Run every row of tests/rows.txt.
+
+    python3 -I tools/check-rows [--family NAME]... [--engine native|lupin|checked]... [--quiet]
+
+Each family under tests/ is one program, built in a directory of its own that links to our modules and the libraries in .deps/. It
+prints PASS or FAIL for each of its rows. The family `scenes` prints whole pictures instead, which must be those that
+tools/draw-goldens draws, pixel for pixel. The family `window` runs the program itself in front of the display server without a
+screen, which tools/build-server makes.
+"""
+import argparse
+import collections
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+WORK = ROOT / ".work" / "rows"
+BIN = ROOT / ".wolf-bin" / "bin"
+ENGINES = ("native", "lupin", "checked")
+INTER = ROOT / ".deps/glyph/fonts/inter/Inter-Regular.ttf"
+SECONDS = 300
+sys.path.insert(0, str(ROOT / "tools"))
+
+
+def tool(name):
+    # Resolved, since wolf looks for its runtime beside the path it was started by.
+    return (BIN / name).resolve()
+
+
+def run(args, cwd):
+    std = str(tool("wolf").parent / "std")
+    try:
+        return subprocess.run([str(a) for a in args], cwd=cwd, env={**os.environ, "WOLF_STD": std, "LUPIN_STD": std},
+                              capture_output=True, text=True, errors="replace", timeout=SECONDS)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(f"FAIL {args[0]} took more than {SECONDS} s in {cwd}")
+
+
+def link(home):
+    """Our modules and the libraries, side by side."""
+    for path in sorted(ROOT.iterdir()):
+        if path.name[0] != "." and path.name != "tests" and path.is_dir() and any(path.glob("*.lu")):
+            (home / path.name).symlink_to(path)
+    for library in ("pigment", "glyph"):
+        (home / library).symlink_to((ROOT / ".deps" / library).resolve())
+    (home / "timber").mkdir()
+    for path in sorted((ROOT / ".deps/timber").iterdir()):
+        if path.is_dir() and any(path.glob("*.lu")):
+            (home / "timber" / path.name).symlink_to(path.resolve())
+
+
+def stage(family):
+    home = WORK / family
+    shutil.rmtree(home, ignore_errors=True)
+    # Copied and not linked: the interpreter refuses files outside the directory it runs in.
+    shutil.copytree(ROOT / "tests" / family, home, ignore=shutil.ignore_patterns("goldens", "*.py", "*.toml"))
+    link(home)
+    return home
+
+
+def build(home, source="main.lu"):
+    got = run([tool("wolf"), "build", "--release", "--error-limit=0", source, "-o", "main.bin"], home)
+    if got.returncode != 0:
+        print((got.stdout + got.stderr)[-6000:])
+        raise SystemExit(f"FAIL {home.name}: it does not build")
+
+
+def observe(engine, home, args, whole=""):
+    """(what it printed, how it ended). The checked machine's record holds the first 4,096 bytes and a digest of all of it; when it
+    holds less than all, the digest must be that of another engine's output, given as `whole`."""
+    if engine == "checked":
+        words = ["--argv-hex=" + a.encode().hex() for a in ["main", *args]]
+        got = run([tool("wolf"), "conform-run", "main.lu", "--json", "--checked", *words], home)
+        lines = [x for x in got.stdout.splitlines() if x.startswith("{")]
+        if not lines:
+            return "", "no record: " + (got.stdout + got.stderr)[-1500:]
+        record = json.loads(lines[-1])
+        out = record.get("stdout_inline") or ""
+        if hashlib.sha256(out.encode()).hexdigest() != record["stdout_sha256"]:
+            if hashlib.sha256(whole.encode()).hexdigest() != record["stdout_sha256"]:
+                return out, "the record is cut, and the whole output is not the other engine's"
+            out = whole
+        return out, re.sub(r"(\w+)\((.*)\)", r"\1 \2", record["verdict"])
+    got = run([tool("lupin"), "run", "main.lu", *args] if engine == "lupin" else ["./main.bin", *args], home)
+    return got.stdout, f"exit {got.returncode}" + (" " + got.stderr[-1500:] if got.returncode else "")
+
+
+def judge(label, out, end, wanted, failures):
+    seen = collections.Counter()
+    for line in out.splitlines():
+        if line.startswith("PASS "):
+            seen[line[5:]] += 1
+        elif line.startswith("FAIL "):
+            seen[line[5:].split(" (got ")[0]] += 1
+            failures.append(f"{label}: {line[5:]}")
+    for name in wanted:
+        if seen[name] != 1:
+            failures.append(f"{label}: {name} (got it {seen[name]} times)")
+    for name in sorted(set(seen) - set(wanted)):
+        failures.append(f"{label}: {name} (got a row that tests/rows.txt does not name)")
+    if not any(x.startswith("DONE ") for x in out.splitlines()) or end != "exit 0":
+        failures.append(f"{label}: did not finish, {end}")
+
+
+def plain(family, engines, wanted, failures):
+    home = stage(family)
+    if "native" in engines:
+        build(home)
+    outs = {}
+    for engine in engines:
+        outs[engine], end = observe(engine, home, [], next(iter(outs.values()), ""))
+        judge(f"{engine} {family}", outs[engine], end, wanted, failures)
+    if len(set(outs.values())) > 1:
+        failures.append(f"{family}: the engines printed different things")
+
+
+def scenes(wanted, failures):
+    home = stage("scenes")
+    build(home)
+    out, end = observe("native", home, [str(INTER)])
+    made = {}
+    for part in out.split("scene ")[1:]:
+        name, picture = part.split("\n", 1)
+        made["scenes." + name] = picture.split("end\n")[0]
+    if end != "exit 0" or "DONE scenes" not in out:
+        failures.append(f"native scenes: did not finish, {end}")
+    for name in sorted(set(made) - set(wanted)):
+        failures.append(f"native scenes: {name} (got a picture that tests/rows.txt does not name)")
+    for name in wanted:
+        golden = ROOT / "tests/scenes/goldens" / (name[7:] + ".px")
+        want = golden.read_text() if golden.exists() else ""
+        if name not in made:
+            failures.append(f"native scenes: {name} (got no picture)")
+        elif made[name] != want:
+            (home / (name[7:] + ".px")).write_text(made[name])
+            a, b = made[name].splitlines(), want.splitlines()
+            rows = [n for n, (x, y) in enumerate(zip(a, b)) if x != y]
+            what = f"{len(rows)} rows of pixels differ, first {rows[0] - 1}" if rows else "another size"
+            failures.append(f"native scenes: {name} (got another picture: {what})")
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--engine", action="append", choices=ENGINES)
+    p.add_argument("--family", action="append")
+    p.add_argument("--server", type=Path, default=ROOT / ".work/server/horizon-headless")
+    p.add_argument("--quiet", action="store_true")
+    a = p.parse_args()
+    engines = [x for x in ENGINES if not a.engine or x in a.engine]
+    rows = collections.defaultdict(list)
+    for line in (ROOT / "tests/rows.txt").read_text().splitlines():
+        if line and line[0] != "#":
+            rows[line.split(".")[0]].append(line)
+    if a.family and set(a.family) - set(rows):
+        raise SystemExit(f"FAIL there is no family {', '.join(sorted(set(a.family) - set(rows)))}")
+    pinned = run([sys.executable, "-I", ROOT / "tools/fetch-libraries", "--check"], ROOT)
+    if pinned.returncode:
+        raise SystemExit(pinned.stdout.strip())
+    failures, count = [], 0
+    for family in a.family or list(rows):
+        before = len(failures)
+        if family in ("scenes", "window") and "native" not in engines:
+            print(f"NOTE {family} was not run: it needs the native build")
+            continue
+        if family == "window":
+            import windowrows
+            windowrows.play(a.server.resolve(), rows[family], failures)
+        elif family == "scenes":
+            scenes(rows[family], failures)
+        else:
+            plain(family, engines, rows[family], failures)
+        count += len(rows[family])
+        if not a.quiet:
+            print(f"{'PASS' if len(failures) == before else 'FAIL'} {family}: {len(rows[family])} rows", flush=True)
+    for x in failures:
+        print("FAIL " + x)
+    print("RED" if failures or not count else "GREEN", f"rows: {count} on {', '.join(engines)}, {len(failures)} failures")
+    return 1 if failures or not count else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
