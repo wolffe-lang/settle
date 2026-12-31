@@ -1,0 +1,4 @@
+# The library that draws. `tree` is what tools/fetch-libraries says of the whole tree.
+repository https://github.com/wolffe-lang/pigment
+commit db98201d9db4bfc2402539ef6422d6a3e55f837f
+tree 0d787f25c73437a99552a90488babe329f988ef6908b1cefabef871df3537397
