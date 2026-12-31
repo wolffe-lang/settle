@@ -1,6 +1,8 @@
 //! steps: how far an install is, from the lines that the engine writes to its progress file. They come in pieces, and a piece may end
 //! in the middle of a line. Nothing here reads a file or knows a window.
 
+use std.json
+
 /// Nothing has gone wrong and it has not ended.
 pub const GOING: int = 0
 
@@ -45,7 +47,81 @@ pub fn begin() -> Steps {
     }
 }
 
+// A name or a reason may come from another program: what is not printable ASCII is not shown as it is.
+fn plain(text: str) -> str {
+    for b in text.bytes() {
+        if b as int < 32 || b as int > 126 {
+            var out = ""
+            for c in text.chars() {
+                out = out + (if c as int < 32 || c as int > 126 then "?" else "{c}")
+            }
+            return out
+        }
+    }
+    text
+}
+
+fn text(v: json.Value, key: str) -> str ! {odd} {
+    let s = json.as_str(json.get(v, key) else |_| { return odd }) else |_| { return odd }
+    plain(s)
+}
+
+fn number(v: json.Value, key: str) -> int ! {odd} {
+    json.as_int(json.get(v, key) else |_| { return odd }) else |_| { return odd }
+}
+
+// The next line. It changes nothing unless all of it fits what came before.
+fn take_line(mut s: Steps, said: str) -> () ! {odd} {
+    let v = json.parse(said) else |_| { return odd }
+    let phase = text(v, "phase")?
+    let state = text(v, "state")?
+    let step = number(v, "step")?
+    let steps = number(v, "steps")?
+    if s.state != GOING || number(v, "v")? != 1 || number(v, "sequence")? != s.lines + 1 {
+        return odd
+    }
+    if s.lines > 0 && steps != s.steps || step < 0 || step > steps { return odd }
+    // Between a step's beginning and its end no other begins.
+    let open = s.step > s.durable
+    if state == "started" {
+        if open || step != s.step + 1 { return odd }
+        s.phase = copy phase
+        s.step = step
+    } else if state == "durable" {
+        if !open || step != s.step || phase != s.phase { return odd }
+        s.durable = step
+        s.last = copy phase
+    } else if state == "complete" {
+        if open || step != steps || s.durable != steps || steps == 0 { return odd }
+        s.state = DONE
+    } else if state == "failed" {
+        if step != s.step || s.lines > 0 && phase != s.phase { return odd }
+        let code = text(v, "code")?
+        let reason = text(v, "reason")?
+        s.code = copy code
+        s.reason = copy reason
+        s.phase = copy phase
+        s.state = FAILED
+    } else {
+        return odd
+    }
+    s.steps = steps
+    s.lines += 1
+}
+
 /// More of the file. Answers whether anything is different now.
-pub fn feed(mut _s: Steps, _more: List[byte]) -> bool {
-    false
+pub fn feed(mut s: Steps, more: List[byte]) -> bool {
+    var new = false
+    for b in more {
+        if b as int != 10 {
+            (mut s.rest).push(b)
+            continue
+        }
+        if s.state == UNKNOWN { return new }
+        let said = str_from_utf8(s.rest) else |_| ""
+        take_line(mut s, said) else |_| { s.state = UNKNOWN }
+        (mut s.rest).reset()
+        new = true
+    }
+    new
 }
