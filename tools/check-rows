@@ -12,6 +12,7 @@ import argparse
 import collections
 import hashlib
 import json
+import lzma
 import os
 import re
 import shutil
@@ -25,7 +26,7 @@ WORK = ROOT / ".work" / "rows"
 BIN = ROOT / ".wolf-bin" / "bin"
 ENGINES = ("native", "lupin", "checked")
 INTER = ROOT / ".deps/glyph/fonts/inter/Inter-Regular.ttf"
-SECONDS = 300
+SECONDS = 900
 sys.path.insert(0, str(ROOT / "tools"))
 
 
@@ -60,13 +61,13 @@ def stage(family):
     home = WORK / family
     shutil.rmtree(home, ignore_errors=True)
     # Copied and not linked: the interpreter refuses files outside the directory it runs in.
-    shutil.copytree(ROOT / "tests" / family, home, ignore=shutil.ignore_patterns("goldens", "*.py", "*.toml"))
+    shutil.copytree(ROOT / "tests" / family, home, ignore=shutil.ignore_patterns("goldens"))
     link(home)
     return home
 
 
-def build(home, source="main.lu"):
-    got = run([tool("wolf"), "build", "--release", "--error-limit=0", source, "-o", "main.bin"], home)
+def build(home):
+    got = run([tool("wolf"), "build", "--release", "--error-limit=0", "main.lu", "-o", "main.bin"], home)
     if got.returncode != 0:
         print((got.stdout + got.stderr)[-6000:])
         raise SystemExit(f"FAIL {home.name}: it does not build")
@@ -83,6 +84,8 @@ def observe(engine, home, args, whole=""):
             return "", "no record: " + (got.stdout + got.stderr)[-1500:]
         record = json.loads(lines[-1])
         out = record.get("stdout_inline") or ""
+        if record.get("stdout_sha256") is None:
+            return "", f"it did not run: {lines[-1][:1500]}"
         if hashlib.sha256(out.encode()).hexdigest() != record["stdout_sha256"]:
             if hashlib.sha256(whole.encode()).hexdigest() != record["stdout_sha256"]:
                 return out, "the record is cut, and the whole output is not the other engine's"
@@ -137,8 +140,8 @@ def scenes(wanted, failures):
     for name in sorted(set(made) - set(wanted)):
         failures.append(f"native scenes: {name} (got a picture that tests/rows.txt does not name)")
     for name in wanted:
-        golden = ROOT / "tests/scenes/goldens" / (name[7:] + ".px")
-        want = golden.read_text() if golden.exists() else ""
+        golden = ROOT / "tests/scenes/goldens" / (name[7:] + ".px.xz")
+        want = lzma.decompress(golden.read_bytes()).decode() if golden.exists() else ""
         if name not in made:
             failures.append(f"native scenes: {name} (got no picture)")
         elif made[name] != want:
@@ -174,7 +177,10 @@ def main():
             continue
         if family == "window":
             import windowrows
-            windowrows.play(a.server.resolve(), rows[family], failures)
+            got = run([sys.executable, "-I", ROOT / "tools/build"], ROOT)
+            if got.returncode:
+                raise SystemExit((got.stdout + got.stderr)[-6000:])
+            windowrows.play(ROOT / ".work/setup/setup", a.server.resolve(), rows[family], failures)
         elif family == "scenes":
             scenes(rows[family], failures)
         else:
