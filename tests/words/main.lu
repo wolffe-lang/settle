@@ -1,5 +1,6 @@
 //! The sentences of the pages, one row for each case that the page's design lists.
 
+use bar
 use review
 use words
 
@@ -19,6 +20,7 @@ fn disk(
         disk: "vda",
         model: model,
         serial: serial,
+        bytes: 0,
         size: "1.0 TB",
         table: table,
         chosen: chosen,
@@ -30,7 +32,7 @@ fn disk(
 }
 
 fn part(slot: int, name: str, system: str) -> review.Part {
-    review.Part { slot: slot, size: "0.5 GB", system: system, name: name }
+    review.Part { slot: slot, start: -1, bytes: 0, size: "0.5 GB", system: system, name: name }
 }
 
 fn all(a: review.Answer) -> str {
@@ -181,6 +183,11 @@ fn main() -> int {
         "words.refusal.other",
         words.refusal("plan", "denied"),
         "This disk cannot be used: denied. Choose another disk.",
+    )
+    check(
+        "words.fate",
+        "{words.fate(bar.LOST)} {words.fate(bar.NEW)} {words.fate(bar.KEPT)} {words.fate(bar.FREE)}",
+        "Erased New Stays Free",
     )
     print("DONE words")
     0

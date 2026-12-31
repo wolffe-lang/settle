@@ -22,6 +22,7 @@ pixels should change.
 - `settle.lu` is the program: the window, and what happens in it.
 - `review/` reads what the engine says. It refuses what is not in the agreed form.
 - `words/` has every sentence of the pages. It decides nothing.
+- `bar/` lays a disk out as a strip, as it is and as it would be: which pieces, in which order, how much of the whole.
 - `flow/` says which page the person is at and what the engine is asked next. It knows no window, program or clock.
 - `pages/` says what stands on each page. Lengths are in points.
 - `engine/` starts the engine and hears it, and never waits for it.

@@ -18,6 +18,9 @@ pub const REFUSED: int = 3
 /// A partition of a disk.
 pub struct Part {
     pub slot: int,
+    /// Where it begins on its disk, in bytes, or -1 if the engine does not say.
+    pub start: int,
+    pub bytes: int,
     pub size: str,
     /// What was recognized on it, or "not recognized".
     pub system: str,
@@ -31,6 +34,7 @@ pub struct Disk {
     pub disk: str,
     pub model: str,
     pub serial: str,
+    pub bytes: int,
     pub size: str,
     /// "gpt", "mbr", "none" or "unreadable".
     pub table: str,
@@ -38,6 +42,17 @@ pub struct Disk {
     pub chosen: bool,
     pub because: str,
     pub parts: List[Part],
+}
+
+/// A stretch of a disk that an install writes.
+pub struct Write {
+    /// The step that writes it.
+    pub phase: str,
+    pub disk: str,
+    pub first: int,
+    pub bytes: int,
+    /// The size of all that this step writes.
+    pub size: str,
 }
 
 /// All that was said.
@@ -55,6 +70,8 @@ pub struct Answer {
     pub disks: List[Disk],
     /// The install log is also kept on the stick.
     pub logs: bool,
+    /// Every stretch that is written, in the order of the steps.
+    pub writes: List[Write],
 }
 
 /// An answer that could not be read, and why.
@@ -69,6 +86,7 @@ pub fn broken(why: str) -> Answer {
         games: false,
         disks: List[Disk](),
         logs: false,
+        writes: List[Write](),
     }
 }
 
@@ -96,6 +114,17 @@ fn text(v: json.Value, key: str) -> str ! {odd} {
 
 fn number(v: json.Value, key: str) -> int ! {odd} {
     json.as_int(json.get(v, key) else |_| { return odd }) else |_| { return odd }
+}
+
+// A count of bytes: decimal digits in quotes, as it may be longer than some readers' numbers.
+fn bytes_of(s: str) -> int ! {odd} {
+    if s == "" { return odd }
+    for b in s.bytes() { if b as int < 48 || b as int > 57 { return odd } }
+    s.to_int() else |_| { return odd }
+}
+
+fn count(v: json.Value, key: str) -> int ! {odd} {
+    bytes_of(text(v, key)?)?
 }
 
 fn yes(v: json.Value, key: str) -> bool ! {odd} {
@@ -132,6 +161,7 @@ fn take_disk(mut r: Reader, v: json.Value) -> () ! {odd} {
         disk: text(v, "disk")?,
         model: text(v, "model")?,
         serial: text(v, "serial")?,
+        bytes: count(v, "bytes")?,
         size: text(v, "size")?,
         table: text(v, "table")?,
         chosen: chosen,
@@ -150,6 +180,8 @@ fn take_volume(mut r: Reader, v: json.Value) -> () ! {odd} {
     }
     let p = Part {
         slot: number(v, "slot")?,
+        start: if json.has(v, "start") then count(v, "start")? else -1,
+        bytes: count(v, "bytes")?,
         size: text(v, "size")?,
         system: text(v, "system")?,
         name: text(v, "name")?,
@@ -160,7 +192,25 @@ fn take_volume(mut r: Reader, v: json.Value) -> () ! {odd} {
 fn take_write(mut r: Reader, v: json.Value) -> () ! {odd} {
     if r.out.kind != REVIEW || number(v, "entry")? != r.writes + 1 { return odd }
     r.writes += 1
-    if text(v, "phase")? == "stick-log" { r.out.logs = true }
+    let phase = text(v, "phase")?
+    let disk = text(v, "disk")?
+    let size = text(v, "size")?
+    if phase == "stick-log" { r.out.logs = true }
+    let ranges = json.as_arr(json.get(v, "ranges") else |_| { return odd }) else |_| { return odd }
+    for range in ranges {
+        let pair = json.as_arr(range) else |_| { return odd }
+        if pair.len != 2 { return odd }
+        let first = json.as_str(pair[0]) else |_| { return odd }
+        let long = json.as_str(pair[1]) else |_| { return odd }
+        let w = Write {
+            phase: phase,
+            disk: disk,
+            first: bytes_of(first)?,
+            bytes: bytes_of(long)?,
+            size: size,
+        }
+        (mut r.out.writes).push(w)
+    }
 }
 
 // The first line says what kind of answer it is.

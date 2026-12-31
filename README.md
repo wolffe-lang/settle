@@ -3,8 +3,9 @@
 settle: the graphical installer for [PAX](https://github.com/wolffe-lang/pax), in
 [wolf](https://github.com/wolffe-lang/wolf-lang) with [timber](https://github.com/wolffe-lang/timber), the toolkit of its desktop.
 
-**Status: early. It installs nothing yet.** It shows the disks, what an install on one of them would erase, keep and write, and
-asks once more. After a yes it says which disk was agreed to, and ends. The page that shows an install in progress is not there yet.
+**Status: early. It installs nothing yet.** It shows the disks, draws the chosen one as it is and as it would be, says
+what an install would erase, keep and write, and asks once more. After a yes it says which disk was agreed to, and ends. The page that
+shows an install in progress is not there yet.
 
 ```sh
 settle [--user NAME] [--games] [--fonts DIRECTORY] [--light] ENGINE [WORD...]

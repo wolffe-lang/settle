@@ -1,0 +1,148 @@
+//! A disk as a strip: which pieces it has, in which order, and how much of it each takes.
+
+use bar
+use review
+
+const GB: int = 1000000000
+
+fn check(name: str, got: str, want: str) {
+    if got == want { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn told(all: List[bar.Piece]) -> str {
+    let fates = ["free", "kept", "new", "lost"]
+    var s = ""
+    for p in all {
+        s = s + "{if s == "" then "" else "|"}{fates[p.fate]} {p.bytes / GB} {p.name} {p.count}"
+    }
+    s
+}
+
+fn sum(all: List[bar.Piece]) -> int {
+    var n: int = 0
+    for p in all { n += p.bytes }
+    n
+}
+
+fn disk(table: str) -> review.Disk {
+    review.Disk {
+        disk: "vda",
+        model: "",
+        serial: "",
+        bytes: 1000 * GB,
+        size: "1.0 TB",
+        table: table,
+        chosen: true,
+        because: "",
+        parts: List[review.Part](),
+    }
+}
+
+fn put(mut d: review.Disk, slot: int, start: int, long: int, name: str) {
+    (mut d.parts).push(review.Part {
+        slot: slot,
+        start: if start < 0 then -1 else start * GB,
+        bytes: long * GB,
+        size: "s",
+        system: "ext4",
+        name: name,
+    })
+}
+
+fn main() -> int {
+    check("bar.unknown", told(bar.before(disk("none"))), "lost 1000 Contents not known 0")
+    check("bar.unreadable", told(bar.before(disk("unreadable"))), "lost 1000 Contents not known 0")
+    check("bar.empty", told(bar.before(disk("gpt"))), "free 1000 No partitions 0")
+    var d = disk("gpt")
+    put(mut d, 1, 0, 1000, "All")
+    check("bar.one", told(bar.before(d)), "lost 1000 All 1")
+    // Slots need not follow each other on the disk. What is between them is free.
+    d = disk("gpt")
+    put(mut d, 1, 600, 100, "late")
+    put(mut d, 2, 100, 300, "")
+    check(
+        "bar.order",
+        told(bar.before(d)),
+        "free 100 Free 0|lost 300 Partition 2 1|free 200 Free 0|lost 100 late 1|free 300 Free 0",
+    )
+    // A gap that could not be seen is not a piece of its own.
+    d = disk("gpt")
+    put(mut d, 1, 0, 500, "a")
+    (mut d.parts).push(review.Part {
+        slot: 2,
+        start: 500 * GB + 1048576,
+        bytes: 499 * GB,
+        size: "s",
+        system: "ext4",
+        name: "b",
+    })
+    check("bar.sliver", told(bar.before(d)), "lost 500 a 1|lost 499 b 1")
+    // The extended partition of an old table holds others: they are drawn, and what they leave of it is free.
+    d = disk("mbr")
+    put(mut d, 1, 0, 200, "a")
+    put(mut d, 2, 200, 800, "")
+    put(mut d, 5, 200, 300, "b")
+    put(mut d, 6, 600, 400, "c")
+    check(
+        "bar.extended",
+        told(bar.before(d)),
+        "lost 200 a 1|lost 300 b 1|free 100 Free 0|lost 400 c 1",
+    )
+    // An engine that does not say where they begin: in the order of their slots, and then what is left.
+    d = disk("gpt")
+    put(mut d, 1, -1, 200, "a")
+    put(mut d, 3, -1, 300, "b")
+    check("bar.no.start", told(bar.before(d)), "lost 200 a 1|lost 300 b 1|free 500 Free 0")
+    put(mut d, 4, -1, 900, "c")
+    check("bar.no.sense", told(bar.before(d)), "lost 1000 3 partitions 3")
+    var a = review.broken("")
+    a.kind = review.REVIEW
+    (mut a.disks).push(disk("gpt"))
+    (mut a.writes).push(review.
+        Write { phase: "stick-log", disk: "sdb", first: 0, bytes: 50 * GB, size: "s" })
+    (mut a.writes).push(review.
+        Write { phase: "gpt", disk: "vda", first: 0, bytes: 17408, size: "s" })
+    (mut a.writes).push(review.
+        Write { phase: "fat", disk: "vda", first: 2 * GB, bytes: 8 * GB, size: "8.0 GB" })
+    (mut a.writes).push(review.
+        Write { phase: "copy-boot-0", disk: "vda", first: 2 * GB, bytes: 8 * GB, size: "8.0 GB" })
+    (mut a.writes).push(review.
+        Write { phase: "root", disk: "vda", first: 10 * GB, bytes: 890 * GB, size: "890.0 GB" })
+    check("bar.after", told(bar.after(a)), "new 2 Boot 1|new 8 EFI 1|new 890 PAX 1|free 100 Free 0")
+    // A hundred and twenty-eight are drawn one by one.
+    d = disk("gpt")
+    for n in 0..128 { put(mut d, n + 1, n * 7, 7, "") }
+    let full = bar.before(d)
+    check("bar.many", "{full.len} {bar.joined(full, bar.MOST).len}", "129 129")
+    // Of a thousand, neighbours are joined: not a byte and not a partition is lost.
+    d = disk("gpt")
+    for n in 0..1000 { put(mut d, n + 1, n, 1, "") }
+    let all = bar.before(d)
+    let some = bar.joined(all, bar.MOST)
+    var held: int = 0
+    for p in some { held += p.count }
+    check(
+        "bar.joined",
+        "{all.len} {some.len <= bar.MOST} {some.len > 50} {sum(some) == 1000 * GB} {held}",
+        "1000 true true true 1000",
+    )
+    // A large one between them stays by itself, and what is erased is not hidden behind what is not.
+    d = disk("gpt")
+    for n in 0..300 { put(mut d, n + 1, n, 1, "") }
+    put(mut d, 301, 300, 400, "big")
+    for n in 0..150 { put(mut d, n + 302, 700 + 2 * n, 1, "") }
+    let mix = bar.joined(bar.before(d), bar.MOST)
+    var big = 0
+    var lost = 0
+    for p in mix {
+        if p.name == "big" && p.count == 1 { big += 1 }
+        if p.fate == bar.LOST { lost += 1 }
+    }
+    check(
+        "bar.joined.big",
+        "{mix.len <= bar.MOST} {big} {lost == mix.len} {sum(mix) == 1000 * GB}",
+        "true 1 true true",
+    )
+    print("DONE bar")
+    0
+}

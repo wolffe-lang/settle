@@ -55,7 +55,8 @@ file = "pages/pages.lu"
 within = "fn row_text("
 edits = [["page.CUT_MIDDLE", "page.CUT_END"]]
 families = ["scenes"]
-red = ["scenes.review-many-800x600-dark", "scenes.review-many-800x600-light", "scenes.review-many-1280x1024-dark", "scenes.review-many-1280x1024-light"]
+red = ["scenes.review-many-800x600-dark", "scenes.review-many-800x600-light", "scenes.review-many-1280x1024-dark", "scenes.review-many-1280x1024-light",
+    "scenes.review-most-800x600-dark", "scenes.review-most-800x600-light", "scenes.review-most-1280x1024-dark", "scenes.review-most-1280x1024-light"]
 
 [[plant]]
 name = "open the last question with the keyboard on what erases"
@@ -72,3 +73,35 @@ within = "pub fn forget("
 edits = [["        process.kill(mut e.child) else |_| {}\n", ""]]
 families = ["window"]
 red = ["window.back"]
+
+[[plant]]
+name = "leave out what is free between two partitions"
+file = "bar/bar.lu"
+within = "pub fn before("
+edits = [["        put(mut out, FREE, start - at, d.bytes, \"Free\", \"\")\n", ""]]
+families = ["bar"]
+red = ["bar.order", "bar.extended", "bar.joined.big"]
+
+[[plant]]
+name = "draw the partitions by their numbers"
+file = "bar/bar.lu"
+within = "fn in_order("
+edits = [["parts[out[k - 1]].start > parts[i].start", "parts[out[k - 1]].start < 0"]]
+families = ["bar"]
+red = ["bar.order"]
+
+[[plant]]
+name = "hide what is erased in a joined piece"
+file = "bar/bar.lu"
+within = "pub fn joined("
+edits = [["if p.fate > group.fate", "if p.fate < group.fate"]]
+families = ["bar"]
+red = ["bar.joined.big"]
+
+[[plant]]
+name = "draw every piece of a disk as wide as the next"
+file = "pages/pages.lu"
+within = "fn strip("
+edits = [["if part < 1 then 1 else part", "if part < 1 then 1 else 1"]]
+families = ["scenes"]
+red = ["scenes.review-800x600-dark", "scenes.review-800x600-light", "scenes.review-1280x1024-dark", "scenes.review-1280x1024-light", "scenes.review-blank-800x600-dark", "scenes.review-blank-800x600-light", "scenes.review-blank-1280x1024-dark", "scenes.review-blank-1280x1024-light", "scenes.review-one-800x600-dark", "scenes.review-one-800x600-light", "scenes.review-one-1280x1024-dark", "scenes.review-one-1280x1024-light", "scenes.review-many-800x600-dark", "scenes.review-many-800x600-light", "scenes.review-many-1280x1024-dark", "scenes.review-many-1280x1024-light", "scenes.review-most-800x600-dark", "scenes.review-most-800x600-light", "scenes.review-most-1280x1024-dark", "scenes.review-most-1280x1024-light", "scenes.ask-800x600-dark", "scenes.ask-800x600-light", "scenes.ask-1280x1024-dark", "scenes.ask-1280x1024-light"]

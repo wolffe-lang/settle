@@ -25,9 +25,10 @@ LICENCES = {
 USES = {
     "settle.lu": {"engine", "flow", "pages", "review", "std.env", "std.fs", "std.poll", "timber.theme", "timber.ui"},
     "review": {"std.json"},
-    "words": {"review"},
-    "flow": {"review", "words"},
-    "pages": {"flow", "timber.page", "timber.theme", "words"},
+    "words": {"bar", "review"},
+    "bar": {"review"},
+    "flow": {"bar", "review", "words"},
+    "pages": {"bar", "flow", "timber.page", "timber.theme", "words"},
     "engine": {"std.fs", "std.poll", "std.process"},
 }
 

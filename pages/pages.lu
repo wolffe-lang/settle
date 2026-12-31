@@ -1,6 +1,7 @@
 //! pages: what stands in the window at each step, said with the toolkit. Every length is in points, so a page is the same at each
 //! scale, and what does not fit in the middle is scrolled: there is no most of disks or partitions.
 
+use bar
 use flow
 use timber.page
 use timber.theme
@@ -104,6 +105,109 @@ fn choose(mut v: page.Page, f: flow.Flow, first: int, end: int) {
     page.end(mut v)
 }
 
+// The strip of a disk.
+const STRIP: int = 36
+
+fn ground_of(fate: int) -> int {
+    if fate == bar.LOST {
+        theme.DANGER
+    } else if fate == bar.NEW {
+        theme.FILL
+    } else if fate == bar.KEPT {
+        theme.FILL_IDLE
+    } else {
+        theme.CONTROL
+    }
+}
+
+fn ink_of(fate: int) -> int {
+    if fate == bar.LOST {
+        theme.ON_DANGER
+    } else if fate == bar.NEW {
+        theme.ON_FILL
+    } else if fate == bar.KEPT {
+        theme.TEXT
+    } else {
+        theme.QUIET
+    }
+}
+
+fn small(ink: int) -> page.Look {
+    var l = page.look(ink)
+    l.style = page.SMALL
+    l
+}
+
+// The pieces of a disk side by side, each as wide as its part of the whole, but never less than can be seen. A piece that takes a
+// seventh of the disk has room for its name and size; the others stand in the list below.
+fn strip(mut v: page.Page, label: str, pieces: List[bar.Piece]) {
+    var whole: int = 0
+    for p in pieces { whole += p.bytes }
+    let unit = whole / 1000000 + 1
+    var line = page.box(page.FILL, page.NATURAL)
+    line.gap = 8
+    line.across = page.CENTRE
+    page.row(mut v, "", line)
+    var l = small(theme.QUIET)
+    l.wide = 32
+    page.text(mut v, "", label, l)
+    var b = page.box(page.FILL, STRIP)
+    b.gap = 1
+    page.row(mut v, "", b)
+    for p in pieces {
+        let part = p.bytes / unit
+        var one = page.box(page.share(if part < 1 then 1 else part), page.FILL)
+        one.least = 2
+        one.ground = ground_of(p.fate)
+        one.round = if pieces.len > 60 then 0 else 3
+        let named = p.name != "" && p.bytes >= whole / 7
+        if named { one.pad = 4 }
+        page.column(mut v, "", one)
+        if named {
+            var t = small(ink_of(p.fate))
+            t.wide = page.FILL
+            page.text(mut v, "", p.name, t)
+            if p.size != "" { page.text(mut v, "", p.size, t) }
+        }
+        page.end(mut v)
+    }
+    page.end(mut v)
+    page.end(mut v)
+}
+
+fn has(pieces: List[bar.Piece], fate: int) -> bool {
+    for p in pieces { if p.fate == fate { return true } }
+    false
+}
+
+fn is_joined(pieces: List[bar.Piece]) -> bool {
+    for p in pieces { if p.count > 1 { return true } }
+    false
+}
+
+// What the colors mean, for those that are there.
+fn legend(mut v: page.Page, f: flow.Flow) {
+    var line = page.box(page.FILL, page.NATURAL)
+    line.gap = 6
+    line.across = page.CENTRE
+    page.row(mut v, "", line)
+    page.space(mut v, 34)
+    for fate in [bar.LOST, bar.NEW, bar.KEPT, bar.FREE] {
+        if !has(f.now, fate) && !has(f.later, fate) { continue }
+        var b = page.box(10, 10)
+        b.ground = ground_of(fate)
+        b.round = 2
+        page.row(mut v, "", b)
+        page.end(mut v)
+        page.text(mut v, "", words.fate(fate), small(theme.QUIET))
+        page.space(mut v, 6)
+    }
+    if is_joined(f.now) {
+        page.text(mut v, "", words.JOINED, small(theme.QUIET))
+    }
+    page.end(mut v)
+}
+
 fn plan(mut v: page.Page, f: flow.Flow, first: int, end: int) {
     told(mut v, "Check what will be erased", theme.TEXT, false)
     told(mut v, "This disk will be erased", theme.DANGER, false)
@@ -116,6 +220,9 @@ fn plan(mut v: page.Page, f: flow.Flow, first: int, end: int) {
     told(mut v, words.disk(f.shown.disks[0]), theme.TEXT, false)
     told(mut v, words.facts(f.shown.disks[0]), theme.QUIET, true)
     told(mut v, words.loss(f.shown.disks[0]), theme.TEXT, false)
+    strip(mut v, "Now", f.now)
+    strip(mut v, "After", f.later)
+    legend(mut v, f)
     page.end(mut v)
     page.list(
         mut v,
