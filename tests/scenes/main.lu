@@ -146,6 +146,45 @@ fn changed() -> flow.Flow {
     f
 }
 
+// An install of 22 steps, after so many whole ones and the beginning of the next; it `ends` with a line of its own.
+fn installing(whole: int, ends: str) -> flow.Flow {
+    var f = asking()
+    flow.press(mut f, "/ask/buttons/erase")
+    flow.answered(mut f, review.read(usual("a")))
+    flow.install(mut f)
+    var n = 0
+    for step in 1..whole + 2 {
+        if step > 22 { break }
+        for state in ["started", "durable"] {
+            if step > whole && state == "durable" { break }
+            n += 1
+            flow.heard(
+                mut f,
+                event(n, if step == 15 then "root" else "step", state, step, "ok", "").bytes(),
+            )
+        }
+    }
+    if ends == "complete" { flow.heard(mut f, event(n + 1, "result", ends, 22, "ok", "").bytes()) }
+    if ends == "failed" {
+        flow.heard(
+            mut f,
+            event(
+                n + 1,
+                "root",
+                ends,
+                15,
+                "command_failed",
+                ",\"reason\":\"exit=2 no space\"",
+            ).bytes(),
+        )
+    }
+    f
+}
+
+fn event(n: int, phase: str, state: str, step: int, code: str, more: str) -> str {
+    "{{\"v\":1,\"sequence\":{n},\"phase\":\"{phase}\",\"state\":\"{state}\",\"step\":{step},\"steps\":22,\"last_durable\":null,\"code\":\"{code}\"{more}}}\n"
+}
+
 fn hex(word: int) -> str {
     let digits = "0123456789abcdef"
     var s = ""
@@ -241,6 +280,9 @@ fn main() -> !int {
     let _7 = show("ask", asking(), font)?
     let _8 = show("changed", changed(), font)?
     let _9 = show("reading", flow.begin("sam"), font)?
+    let _10 = show("installing", installing(14, ""), font)?
+    let _11 = show("installed", installing(22, "complete"), font)?
+    let _12 = show("failed", installing(14, "failed"), font)?
     print("DONE scenes")
     0
 }

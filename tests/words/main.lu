@@ -2,6 +2,7 @@
 
 use bar
 use review
+use steps
 use words
 
 fn check(name: str, got: str, want: str) {
@@ -45,6 +46,24 @@ fn notes(a: review.Answer) -> str {
     var s = ""
     for n in words.notes(a, "sam") { s = s + (if s == "" then "" else "|") + n }
     s
+}
+
+fn at(state: int, phase: str, step: int, durable: int, code: str, reason: str) -> steps.Steps {
+    var s = steps.begin()
+    s.state = state
+    s.phase = phase
+    s.step = step
+    s.steps = 22
+    s.durable = durable
+    s.code = code
+    s.reason = reason
+    s
+}
+
+fn page(s: steps.Steps) -> str {
+    var out = words.head(s)
+    for one in words.state(s) { out = out + "|" + one }
+    out
 }
 
 fn main() -> int {
@@ -188,6 +207,75 @@ fn main() -> int {
         "words.fate",
         "{words.fate(bar.LOST)} {words.fate(bar.NEW)} {words.fate(bar.KEPT)} {words.fate(bar.FREE)}",
         "Erased New Stays Free",
+    )
+    var names = ""
+    for name in [
+        "",
+        "gpt",
+        "zero-gap",
+        "fat",
+        "mkdir-0",
+        "copy-boot-3",
+        "root",
+        "limine",
+        "verify-gpt",
+        "verify",
+        "tune",
+    ] {
+        names = names + words.phase(name) + "|"
+    }
+    check(
+        "words.phase",
+        names,
+        "Preparing|Making the partitions|Clearing old data|Making the EFI partition|Making the EFI partition|Copying what starts the computer|Copying PAX|Installing the boot loader|Checking what was written|Checking what was written|Step \"tune\"|",
+    )
+    let going = at(steps.GOING, "root", 15, 14, "", "")
+    check(
+        "words.count",
+        words.count(going) + "|" + words.count(steps.begin()),
+        "14 of 22 steps are done|",
+    )
+    check(
+        "words.going",
+        page(going),
+        "Installing PAX|Do not turn the computer off. Until this ends, the disk cannot be used.",
+    )
+    check(
+        "words.done",
+        page(at(steps.DONE, "verify", 22, 22, "", "")),
+        "PAX is installed|Everything was written and checked. PAX has not been started from this disk yet.|Restart the computer, and remove the USB stick when the screen goes dark.",
+    )
+    let partly = "The disk may be partly written. Do not start the computer from it. Start the installation again; it cannot resume."
+    check(
+        "words.failed",
+        page(at(steps.FAILED, "root", 15, 14, "command_failed", "exit=2 no space")),
+        "The installation did not finish|It stopped at this step: Copying PAX.|The installer says: exit=2 no space|{partly}",
+    )
+    // Only a refusal that is known to come before the first write is told as one.
+    check(
+        "words.untouched",
+        page(at(steps.FAILED, "prepare", 0, 0, "moved", "the reviewed disk is now /dev/vdb")),
+        "The installation did not finish|Nothing was written to your disks: the reviewed disk is now /dev/vdb.|Go back and check the disk again.",
+    )
+    check(
+        "words.untouched.plan",
+        page(at(steps.FAILED, "prepare", 0, 0, "plan", "too_small")),
+        "The installation did not finish|Nothing was written to your disks. This disk is too small. Choose a larger disk.|Go back and check the disk again.",
+    )
+    check(
+        "words.not.sure",
+        page(at(steps.FAILED, "prepare", 0, 0, "io", "")),
+        "The installation did not finish|It stopped at this step: Preparing.|{partly}",
+    )
+    check(
+        "words.changed.late",
+        page(at(steps.FAILED, "gpt", 1, 0, "changed", "")),
+        "The installation did not finish|It stopped at this step: Making the partitions.|{partly}",
+    )
+    check(
+        "words.unknown",
+        page(at(steps.UNKNOWN, "root", 15, 14, "", "")),
+        "The installer cannot be followed|Its report makes no sense to this program. The installation may still be running. Do not turn the computer off, and do not start another one.",
     )
     print("DONE words")
     0

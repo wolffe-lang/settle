@@ -2,6 +2,7 @@
 
 use bar
 use review
+use steps
 
 /// A line that says what the lines after it are.
 pub const HEADING: int = 0
@@ -164,4 +165,80 @@ pub fn refusal(code: str, reason: str) -> str {
     }
     if reason == "invalid" { return "That user name cannot be used." }
     "This disk cannot be used: {reason}. Choose another disk."
+}
+
+/// What a step of an install does, for a person.
+pub fn phase(name: str) -> str {
+    if name == "" || name == "prepare" { return "Preparing" }
+    if name == "gpt" { return "Making the partitions" }
+    if name.starts_with("zero-") { return "Clearing old data" }
+    if name == "fat" || name.starts_with("mkdir-") { return "Making the EFI partition" }
+    if name.starts_with("copy-boot-") { return "Copying what starts the computer" }
+    if name == "root" { return "Copying PAX" }
+    if name == "limine" { return "Installing the boot loader" }
+    if name.starts_with("verify") { return "Checking what was written" }
+    // A step that this program does not know yet has the engine's own name.
+    "Step \"{name}\""
+}
+
+/// How many steps are done.
+pub fn count(s: steps.Steps) -> str {
+    if s.steps == 0 { return "" }
+    "{s.durable} of {s.steps} steps are done"
+}
+
+/// The head of the page while an install runs, and when it has ended.
+pub fn head(s: steps.Steps) -> str {
+    if s.state == steps.DONE {
+        "PAX is installed"
+    } else if s.state == steps.FAILED {
+        "The installation did not finish"
+    } else if s.state == steps.UNKNOWN {
+        "The installer cannot be followed"
+    } else {
+        "Installing PAX"
+    }
+}
+
+// The refusals that come before the first write to the disk.
+fn untouched(s: steps.Steps) -> bool {
+    if s.step != 0 { return false }
+    for code in ["moved", "changed", "twin", "disk", "plan", "unconfirmed", "source", "no_room"] {
+        if s.code == code { return true }
+    }
+    false
+}
+
+/// What the person should know there, one paragraph each.
+pub fn state(s: steps.Steps) -> List[str] {
+    var out = List[str]()
+    if s.state == steps.GOING {
+        (mut out).push("Do not turn the computer off. Until this ends, the disk cannot be used.")
+    } else if s.state == steps.DONE {
+        (mut out).push(
+            "Everything was written and checked. PAX has not been started from this disk yet.",
+        )
+        (mut out).push("Restart the computer, and remove the USB stick when the screen goes dark.")
+    } else if s.state == steps.UNKNOWN {
+        (mut out).push(
+            "Its report makes no sense to this program. The installation may still be running. Do not turn the computer off, and do not start another one.",
+        )
+    } else if untouched(s) {
+        let why = if s.code == "plan" || s.code == "disk" {
+            ". " + refusal(s.code, s.reason)
+        } else if s.reason == "" {
+            "."
+        } else {
+            ": {s.reason}."
+        }
+        (mut out).push("Nothing was written to your disks{why}")
+        (mut out).push("Go back and check the disk again.")
+    } else {
+        (mut out).push("It stopped at this step: {phase(s.phase)}.")
+        if s.reason != "" { (mut out).push("The installer says: {s.reason}") }
+        (mut out).push(
+            "The disk may be partly written. Do not start the computer from it. Start the installation again; it cannot resume.",
+        )
+    }
+    out
 }

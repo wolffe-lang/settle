@@ -3,6 +3,7 @@
 
 use bar
 use flow
+use steps
 use timber.page
 use timber.theme
 use words
@@ -30,6 +31,9 @@ pub fn keyboard(f: flow.Flow) -> str {
     if f.step == flow.READING { return "/in/buttons/quit" }
     if f.step == flow.ASK { return "/ask/buttons/back" }
     if f.step == flow.STOPPED && f.again { return "/in/buttons/again" }
+    if f.step == flow.INSTALL {
+        return if f.how.state == steps.GOING then "" else "/in/buttons/close"
+    }
     "/in/buttons/back"
 }
 
@@ -41,6 +45,7 @@ pub fn title(f: flow.Flow) -> str {
     if f.step == flow.ASK { return "Erase this disk? - Install PAX" }
     if f.step == flow.SURE { return "Checking the disk - Install PAX" }
     if f.step == flow.STOPPED { return "{f.title} - Install PAX" }
+    if f.step == flow.INSTALL { return "{words.head(f.how)} - Install PAX" }
     "Install PAX"
 }
 
@@ -290,6 +295,30 @@ fn message(mut v: page.Page, f: flow.Flow) {
     page.end(mut v)
 }
 
+// An install that runs, or how it ended. While it runs there is no button, for nothing here could stop it.
+fn install(mut v: page.Page, f: flow.Flow) {
+    let going = f.how.state == steps.GOING
+    told(mut v, words.head(f.how), theme.TEXT, false)
+    told(mut v, words.disk(f.shown.disks[0]), theme.QUIET, true)
+    if going {
+        page.progress(
+            mut v,
+            "steps",
+            words.phase(f.how.phase),
+            words.count(f.how),
+            f.how.durable,
+            f.how.steps,
+            page.FILL,
+        )
+    }
+    for s in words.state(f.how) { told(mut v, s, theme.TEXT, false) }
+    page.space(mut v, page.FILL)
+    begin_buttons(mut v)
+    page.space(mut v, page.FILL)
+    if !going { page.button(mut v, "close", "Close", true, true) }
+    page.end(mut v)
+}
+
 /// The window at this step, with the rows from `first` up to `end` of its list.
 pub fn describe(f: flow.Flow, first: int, end: int) -> page.Page {
     var v = page.page(theme.SHEET)
@@ -303,6 +332,8 @@ pub fn describe(f: flow.Flow, first: int, end: int) -> page.Page {
         choose(mut v, f, first, to)
     } else if f.step == flow.REVIEW || f.step == flow.ASK {
         plan(mut v, f, first, to)
+    } else if f.step == flow.INSTALL {
+        install(mut v, f)
     } else {
         message(mut v, f)
     }

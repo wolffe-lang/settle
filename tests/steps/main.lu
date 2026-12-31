@@ -1,0 +1,130 @@
+//! How far an install is, from the lines of its progress file, in the form that PAX describes in docs/INSTALL-REVIEW.md.
+
+use steps
+
+fn check(name: str, got: str, want: str) {
+    if got == want { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn told(s: steps.Steps) -> str {
+    let states = ["going", "done", "failed", "unknown"]
+    "{states[s.state]} {s.phase} {s.step}/{s.steps} {s.durable} {s.last}{if s.code == "" then "" else " {s.code}: {s.reason}"}"
+}
+
+fn line(n: int, phase: str, state: str, step: int, last: str, more: str) -> str {
+    let was = if last == "" then "null" else "\"{last}\""
+    "{{\"v\":1,\"sequence\":{n},\"phase\":\"{phase}\",\"state\":\"{state}\",\"step\":{step},\"steps\":3,\"last_durable\":{was},{more}}}\n"
+}
+
+fn ok() -> str {
+    "\"code\":\"ok\""
+}
+
+fn first() -> str {
+    line(1, "gpt", "started", 1, "", ok())
+}
+
+fn second() -> str {
+    line(2, "gpt", "durable", 1, "gpt", ok())
+}
+
+fn whole() -> str {
+    first() +
+        second() +
+        line(3, "root", "started", 2, "gpt", ok()) +
+        line(4, "root", "durable", 2, "root", ok()) +
+        line(5, "verify", "started", 3, "root", ok()) +
+        line(6, "verify", "durable", 3, "verify", ok()) +
+        line(7, "result", "complete", 3, "verify", ok())
+}
+
+fn after(text: str) -> str {
+    var s = steps.begin()
+    let _new = steps.feed(mut s, text.bytes())
+    told(s)
+}
+
+fn main() -> int {
+    check("steps.begin", told(steps.begin()), "going  0/0 0 ")
+    check("steps.started", after(first()), "going gpt 1/3 0 ")
+    check("steps.durable", after(first() + second()), "going gpt 1/3 1 gpt")
+    check("steps.done", after(whole()), "done verify 3/3 3 verify")
+    // Byte by byte it comes to the same, and only a whole line changes anything.
+    var s = steps.begin()
+    var news = 0
+    for b in whole().bytes() {
+        var one = List[byte]()
+        (mut one).push(b)
+        if steps.feed(mut s, one) { news += 1 }
+    }
+    check("steps.pieces", "{told(s)}; {news}", "done verify 3/3 3 verify; 7")
+    // Half a line is no line yet: an install that was cut there still counts as going.
+    check("steps.half", after(first() + second()[0..40]), "going gpt 1/3 0 ")
+    let bad = "\"code\":\"command_failed\",\"reason\":\"exit=2 no space\""
+    check(
+        "steps.failed",
+        after(
+            first() +
+                second() +
+                line(3, "root", "started", 2, "gpt", ok()) +
+                line(4, "root", "failed", 2, "gpt", bad),
+        ),
+        "failed root 2/3 1 gpt command_failed: exit=2 no space",
+    )
+    // Refused before the first step.
+    let refused = "{{\"v\":1,\"sequence\":1,\"phase\":\"prepare\",\"state\":\"failed\",\"step\":0,\"steps\":0,\"last_durable\":null," +
+        "\"code\":\"moved\",\"reason\":\"the reviewed disk is now /dev/vdb\"}}\n"
+    check(
+        "steps.refused",
+        after(refused),
+        "failed prepare 0/0 0  moved: the reviewed disk is now /dev/vdb",
+    )
+    // What makes no sense is never taken for a success, nor for a failure of the install.
+    check(
+        "steps.hole",
+        after(first() + line(3, "gpt", "durable", 1, "gpt", ok())),
+        "unknown gpt 1/3 0 ",
+    )
+    check("steps.text", after("pax-install: hello\n"), "unknown  0/0 0 ")
+    check("steps.version", after(first().replace("\"v\":1", "\"v\":2")), "unknown  0/0 0 ")
+    check(
+        "steps.early.end",
+        after(first() + line(2, "result", "complete", 1, "", ok())),
+        "unknown gpt 1/3 0 ",
+    )
+    check(
+        "steps.other.step",
+        after(first() + line(2, "root", "durable", 1, "root", ok())),
+        "unknown gpt 1/3 0 ",
+    )
+    check(
+        "steps.other.total",
+        after(first() + second().replace("\"steps\":3", "\"steps\":9")),
+        "unknown gpt 1/3 0 ",
+    )
+    check(
+        "steps.skipped",
+        after(first() + second() + line(3, "verify", "started", 3, "gpt", ok())),
+        "unknown gpt 1/3 1 gpt",
+    )
+    check(
+        "steps.after.end",
+        after(whole() + line(8, "gpt", "started", 1, "verify", ok())),
+        "unknown verify 3/3 3 verify",
+    )
+    check(
+        "steps.hostile",
+        after(
+            first() + line(2, "gpt", "failed", 1, "", "\"code\":\"io\",\"reason\":\"a\\u001b[2J\""),
+        ),
+        "failed gpt 1/3 0  io: a?[2J",
+    )
+    // A field that this program does not know is passed over.
+    check(
+        "steps.new.field",
+        after(first().replace("\"step\":1", "\"entry\":4,\"step\":1")),
+        "going gpt 1/3 0 ",
+    )
+    print("DONE steps")
+    0
+}
