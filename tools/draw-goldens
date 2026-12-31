@@ -348,6 +348,10 @@ SCENES = {
     "failed": lambda v: installing(v, "The installation did not finish", ["It stopped at this step: Copying PAX.", "The installer says: exit=2 no space",
                                    "The disk may be partly written. Do not start the computer from it. Start the installation again; it cannot "
                                    "resume."], right_="Close"),
+    "cut": lambda v: installing(v, "The installer stopped", ["It ended without saying how.", "The disk may be partly written. Do not start "
+                                "the computer from it. Start the installation again; it cannot resume."], right_="Close"),
+    "nowhere": lambda v: message(v, "The installation could not start", "The installer could not be started. Nothing was written to your "
+                                 "disks.", "Quit"),
 }
 # 800 by 600 pixels at one pixel a point, and 1280 by 1024 at two.
 SIZES = {"800x600": (800, 600, 1), "1280x1024": (640, 512, 2)}

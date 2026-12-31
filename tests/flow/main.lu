@@ -197,6 +197,22 @@ fn main() -> int {
     flow.heard(mut f, "nonsense\n".bytes())
     flow.press(mut f, "/in/buttons/close")
     check("flow.install.close", told(f), "left")
+    // One that could not be started has written nothing, and there is no way on from it.
+    f = sure()
+    flow.answered(mut f, plan(A))
+    flow.unstarted(mut f)
+    check(
+        "flow.unstarted",
+        "{told(f)} {flow.can_back(f)}",
+        "stopped false The installation could not start: The installer could not be started. Nothing was written to your disks. false",
+    )
+    // An engine that has gone leaves no page without a button.
+    f = sure()
+    flow.answered(mut f, plan(A))
+    flow.install(mut f)
+    flow.over(mut f)
+    flow.press(mut f, "/in/buttons/close")
+    check("flow.install.over", told(f), "left")
     // Nobody can begin an install that was not agreed to.
     f = asking()
     flow.install(mut f)

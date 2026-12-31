@@ -275,6 +275,13 @@ fn main() -> int {
     many = many + one.repeat(most) + end(0)
     let a = review.read(many)
     check("review.many", if a.disks.len == 1 then "{a.disks[0].parts.len}" else told(a), "{most}")
+    // Whether the disk is on the install list. Only a plain `person` says that it is not.
+    var who = ""
+    for word in ["", ",\"confirm\":\"list\"", ",\"confirm\":\"person\"", ",\"confirm\":\"other\""] {
+        let first = head().replace("}}\n", word + "}}\n")
+        who = who + "{review.read(first + usual()[head().len..usual().len] + end(1)).person} "
+    }
+    check("review.confirm", who, "false false true false ")
     print("DONE review")
     0
 }

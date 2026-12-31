@@ -255,12 +255,17 @@ fn main() -> int {
     check(
         "words.untouched",
         page(at(steps.FAILED, "prepare", 0, 0, "moved", "the reviewed disk is now /dev/vdb")),
-        "The installation did not finish|Nothing was written to your disks: the reviewed disk is now /dev/vdb.|Go back and check the disk again.",
+        "The installation did not finish|Nothing was written to your disks: the reviewed disk is now /dev/vdb.|Start the installer again to check the disk.",
     )
     check(
         "words.untouched.plan",
         page(at(steps.FAILED, "prepare", 0, 0, "plan", "too_small")),
-        "The installation did not finish|Nothing was written to your disks. This disk is too small. Choose a larger disk.|Go back and check the disk again.",
+        "The installation did not finish|Nothing was written to your disks. This disk is too small. Choose a larger disk.|Start the installer again to check the disk.",
+    )
+    check(
+        "words.cut",
+        page(at(steps.CUT, "root", 15, 14, "", "")),
+        "The installer stopped|It ended without saying how.|{partly}",
     )
     check(
         "words.not.sure",

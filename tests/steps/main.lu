@@ -7,7 +7,7 @@ fn check(name: str, got: str, want: str) {
 }
 
 fn told(s: steps.Steps) -> str {
-    let states = ["going", "done", "failed", "unknown"]
+    let states = ["going", "done", "failed", "unknown", "cut"]
     "{states[s.state]} {s.phase} {s.step}/{s.steps} {s.durable} {s.last}{if s.code == "" then "" else " {s.code}: {s.reason}"}"
 }
 
@@ -41,6 +41,14 @@ fn whole() -> str {
 fn after(text: str) -> str {
     var s = steps.begin()
     let _new = steps.feed(mut s, text.bytes())
+    told(s)
+}
+
+// The same, and then the engine ended.
+fn over(text: str) -> str {
+    var s = steps.begin()
+    let _new = steps.feed(mut s, text.bytes())
+    steps.over(mut s)
     told(s)
 }
 
@@ -125,6 +133,11 @@ fn main() -> int {
         after(first().replace("\"step\":1", "\"entry\":4,\"step\":1")),
         "going gpt 1/3 0 ",
     )
+    // The engine is gone. What it had not said by then it never will; what it had said stands.
+    check("steps.cut", over(first()), "cut gpt 1/3 0 ")
+    check("steps.cut.silent", over(""), "cut  0/0 0 ")
+    check("steps.cut.unknown", over("pax-install: hello\n"), "cut  0/0 0 ")
+    check("steps.over.done", over(whole()), "done verify 3/3 3 verify")
     print("DONE steps")
     0
 }
