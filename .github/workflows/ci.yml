@@ -1,0 +1,64 @@
+# Requests and pushes to trunk run on Linux. macOS is tested on an Apple silicon machine at the head of a request before it
+# lands, and here every night on trunk, or when somebody asks for a run by hand.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [trunk]
+  schedule:
+    - cron: "43 7 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  rows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: >-
+          ${{ fromJSON(github.event_name == 'schedule' && '["macos-15"]'
+          || github.event_name == 'workflow_dispatch' && '["ubuntu-24.04", "macos-15"]'
+          || '["ubuntu-24.04"]') }}
+    name: rows (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: toolchain
+        run: python3 -I tools/fetch-toolchain
+      - name: libraries
+        run: python3 -I tools/fetch-libraries
+      - name: source
+        run: python3 -I tools/check-source
+      - name: pictures
+        run: python3 -I tools/draw-goldens --check
+      - name: display server
+        run: python3 -I tools/build-server
+      - name: rows
+        run: python3 -I tools/check-rows
+      - name: plants
+        run: python3 -I tools/check-plants
+
+  # wolf compiles nothing for this host yet, so the rows run on the interpreter and the checked machine alone.
+  interpreted:
+    name: rows, no compiled tier (ubuntu-24.04-arm)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: toolchain
+        run: python3 -I tools/fetch-toolchain
+      - name: libraries
+        run: python3 -I tools/fetch-libraries
+      - name: source
+        run: python3 -I tools/check-source
+      - name: rows
+        run: python3 -I tools/check-rows --engine lupin --engine checked

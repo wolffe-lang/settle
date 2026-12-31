@@ -1,0 +1,74 @@
+# Planted faults. tools/check-plants puts each into a copy of the tree and demands that exactly the named rows fail in the
+# families it names. `within` limits an edit to one function. An edit that is not found exactly once is itself a failure.
+
+[[plant]]
+name = "show a list that has no end"
+file = "review/review.lu"
+within = "pub fn read("
+edits = [["if !r.ended || !whole { return broken(CUT) }", "if !whole { return broken(CUT) }"]]
+families = ["review"]
+red = ["review.cut.end"]
+
+[[plant]]
+name = "let a name do what it likes to the page"
+file = "review/review.lu"
+within = "fn plain("
+edits = [["< 32 || b as int > 126", "< 0"]]
+families = ["review"]
+red = ["review.hostile"]
+
+[[plant]]
+name = "look only at the first disk that is erased"
+file = "review/review.lu"
+within = "fn one_erased("
+edits = [["if a.disks[i].chosen { return false }", "if a.disks[i].disk == \"\" { return false }"]]
+families = ["review"]
+red = ["review.two.erased"]
+
+[[plant]]
+name = "call a disk without a partition table empty"
+file = "words/words.lu"
+within = "pub fn loss("
+edits = [["d.table == \"none\"", "d.table == \"no\""]]
+families = ["words"]
+red = ["words.loss.blank"]
+
+[[plant]]
+name = "take the yes for whatever disk is there now"
+file = "flow/flow.lu"
+within = "pub fn answered("
+edits = [["if same {", "if same || a.kind == review.REVIEW {"]]
+families = ["flow"]
+red = ["flow.changed", "flow.changed.again", "flow.changed.review", "flow.other.plan"]
+
+[[plant]]
+name = "go on with a disk that cannot be used"
+file = "flow/flow.lu"
+within = "pub fn can_go("
+edits = [[" && f.disks[f.at].chosen", ""]]
+families = ["flow"]
+red = ["flow.cannot.use"]
+
+[[plant]]
+name = "cut a long name at its end, and the size with it"
+file = "pages/pages.lu"
+within = "fn row_text("
+edits = [["page.CUT_MIDDLE", "page.CUT_END"]]
+families = ["scenes"]
+red = ["scenes.review-many-800x600-dark", "scenes.review-many-800x600-light", "scenes.review-many-1280x1024-dark", "scenes.review-many-1280x1024-light"]
+
+[[plant]]
+name = "open the last question with the keyboard on what erases"
+file = "pages/pages.lu"
+within = "pub fn keyboard("
+edits = [["/ask/buttons/back", "/ask/buttons/erase"]]
+families = ["window"]
+red = ["window.ask", "window.ask.large", "window.ask.enter", "window.agreed", "window.changed"]
+
+[[plant]]
+name = "leave the engine behind when the window goes"
+file = "engine/engine.lu"
+within = "pub fn forget("
+edits = [["        process.kill(mut e.child) else |_| {}\n", ""]]
+families = ["window"]
+red = ["window.silent"]
