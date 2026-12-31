@@ -33,17 +33,121 @@ fn piece(fate: int, bytes: int, name: str, size: str, count: int) -> Piece {
     Piece { fate: fate, bytes: bytes, name: name, size: size, count: count }
 }
 
+// A gap that is less than a thousandth of the disk could not be seen, and is left out: what aligns partitions is that small.
+const UNSEEN: int = 1000
+
+fn put(mut out: List[Piece], fate: int, bytes: int, whole: int, name: str, size: str) {
+    if fate == FREE && bytes < whole / UNSEEN || bytes <= 0 { return }
+    (mut out).push(piece(fate, bytes, name, size, if fate == FREE then 0 else 1))
+}
+
+fn name_of(p: review.Part) -> str {
+    if p.name == "" then "Partition {p.slot}" else copy p.name
+}
+
+// The numbers of the partitions in the order in which they begin. Most tables have them so already.
+fn in_order(parts: List[review.Part]) -> List[int] {
+    var out = List[int]()
+    for i in 0..parts.len {
+        (mut out).push(i)
+        var k = i
+        while k > 0 && parts[out[k - 1]].start > parts[i].start {
+            out[k] = out[k - 1]
+            k -= 1
+        }
+        out[k] = i
+    }
+    out
+}
+
+// The engine does not say where they begin: one after the other, and then what is left.
+fn by_slot(d: review.Disk) -> List[Piece] {
+    var out = List[Piece]()
+    let fate = if d.chosen then LOST else KEPT
+    var used: int = 0
+    for p in d.parts {
+        // The partitions of an old table may lie in one another. Then this order says nothing.
+        if p.bytes > d.bytes - used {
+            var one = List[Piece]()
+            (mut one).push(piece(fate, d.bytes, "{d.parts.len} partitions", d.size, d.parts.len))
+            return one
+        }
+        used += p.bytes
+        put(mut out, fate, p.bytes, d.bytes, name_of(p), p.size)
+    }
+    put(mut out, FREE, d.bytes - used, d.bytes, "Free", "")
+    out
+}
+
 /// The chosen disk as it is.
-pub fn before(_d: review.Disk) -> List[Piece] {
-    List[Piece]()
+pub fn before(d: review.Disk) -> List[Piece] {
+    var out = List[Piece]()
+    let fate = if d.chosen then LOST else KEPT
+    if d.table == "none" || d.table == "unreadable" {
+        (mut out).push(piece(fate, d.bytes, "Contents not known", d.size, 0))
+        return out
+    }
+    if d.parts.len == 0 {
+        (mut out).push(piece(FREE, d.bytes, "No partitions", d.size, 0))
+        return out
+    }
+    for p in d.parts { if p.start < 0 { return by_slot(d) } }
+    let order = in_order(d.parts)
+    var at: int = 0
+    for k in 0..order.len {
+        let i = order[k]
+        let start = d.parts[i].start
+        // An extended partition holds the next ones: they are drawn, and what they leave of it is free.
+        if k + 1 < order.len && d.parts[order[k + 1]].start < start + d.parts[i].bytes { continue }
+        put(mut out, FREE, start - at, d.bytes, "Free", "")
+        put(mut out, fate, d.parts[i].bytes, d.bytes, name_of(d.parts[i]), d.parts[i].size)
+        at = start + d.parts[i].bytes
+    }
+    put(mut out, FREE, d.bytes - at, d.bytes, "Free", "")
+    out
 }
 
 /// The chosen disk as an install leaves it.
-pub fn after(_a: review.Answer) -> List[Piece] {
-    List[Piece]()
+pub fn after(a: review.Answer) -> List[Piece] {
+    var out = List[Piece]()
+    if a.disks.len == 0 { return out }
+    let whole = a.disks[0].bytes
+    var at: int = 0
+    for w in a.writes {
+        if w.disk != a.disks[0].disk || w.phase != "fat" && w.phase != "root" { continue }
+        // Before the EFI partition lies what starts the computer without EFI.
+        if at == 0 { put(mut out, NEW, w.first, whole, "Boot", "") }
+        put(mut out, NEW, w.bytes, whole, if w.phase == "fat" then "EFI" else "PAX", w.size)
+        at = w.first + w.bytes
+    }
+    put(mut out, FREE, whole - at, whole, "Free", "")
+    out
 }
 
 /// Join small neighbours until there are no more than `most` pieces. No byte is lost, and a joined piece has the worst fate in it.
-pub fn joined(_all: List[Piece], _most: int) -> List[Piece] {
-    List[Piece]()
+pub fn joined(all: List[Piece], most: int) -> List[Piece] {
+    if all.len <= most || most < 3 { return copy all }
+    var whole: int = 0
+    for p in all { whole += p.bytes }
+    // Large pieces and full groups of small ones are at most a third of `most` together, for each takes so much of the disk; and before
+    // each large one, and at the end, one group may be left that is not full.
+    let large = whole / most * 3
+    var out = List[Piece]()
+    var group = piece(FREE, 0, "", "", 0)
+    for p in all {
+        let alone = p.bytes >= large
+        if group.bytes > 0 && (alone || group.bytes >= large) {
+            (mut out).push(copy group)
+            group = piece(FREE, 0, "", "", 0)
+        }
+        if alone {
+            (mut out).push(copy p)
+            continue
+        }
+        group.bytes += p.bytes
+        group.count += p.count
+        if p.fate > group.fate { group.fate = p.fate }
+    }
+    if group.bytes > 0 { (mut out).push(group) }
+    out
 }
