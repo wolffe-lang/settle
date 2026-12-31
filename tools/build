@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Build setup: .work/setup/setup.
+
+    python3 -I tools/build
+    python3 -I tools/build --static     .work/static/setup, on Linux: a program that needs no loader and no library
+
+What it is built from are links in .work/setup/: our own modules, and the libraries in .deps/, which must be the pinned ones.
+
+PAX runs only static programs. The compiler has no option for them, but it links with the first `cc` on the path, so this puts one
+there that adds `-static`. The C library then has to be there as an archive; most distributions have it with its headers. The program
+that came out is read, and one that still asks for a loader is refused. Beside it, in .work/static/licences/, lie the licences that
+must travel with it: a program carries what it was made from.
+"""
+import argparse
+import os
+import shutil
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+WOLF = (ROOT / ".wolf-bin" / "bin" / "wolf").resolve()
+# These are never in the program.
+APART = {"tests"}
+INTERPRETER, DYNAMIC = 3, 2
+# The libraries are under this program's own licence. The C library in the program is not ours to copy the licence of: it is the system's.
+LICENCES = ("LICENSE", "LICENSE-TRAINING-DATA", ".deps/timber/notices/spleen.txt", ".deps/timber/notices/unicode.txt",
+            ".deps/timber/notices/catppuccin.txt")
+
+
+def needs(program):
+    """What an ELF program needs from outside, or nothing."""
+    head = program.read_bytes()
+    if head[:6] != b"\x7fELF\x02\x01":
+        return "it is no 64-bit little-endian ELF program"
+    at, = struct.unpack_from("<Q", head, 32)
+    size, count = struct.unpack_from("<HH", head, 54)
+    kinds = {struct.unpack_from("<I", head, at + i * size)[0] for i in range(count)}
+    if INTERPRETER in kinds:
+        return "it asks for a loader"
+    return "it asks for libraries" if DYNAMIC in kinds else ""
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--static", action="store_true")
+    static = p.parse_args().static
+    if static and sys.platform != "linux":
+        raise SystemExit("FAIL a static setup is built on Linux")
+    home = ROOT / ".work" / ("static" if static else "setup")
+    subprocess.run([sys.executable, "-I", ROOT / "tools/fetch-libraries", "--check"], check=True, stdout=subprocess.DEVNULL)
+    shutil.rmtree(home, ignore_errors=True)
+    home.mkdir(parents=True)
+    (home / "setup.lu").symlink_to(ROOT / "setup.lu")
+    for path in sorted(ROOT.iterdir()):
+        if path.name[0] != "." and path.name not in APART and path.is_dir() and any(path.glob("*.lu")):
+            (home / path.name).symlink_to(path)
+    for name in ("pigment", "glyph"):
+        (home / name).symlink_to((ROOT / ".deps" / name).resolve())
+    (home / "timber").mkdir()
+    for path in sorted((ROOT / ".deps" / "timber").iterdir()):
+        if path.is_dir() and any(path.glob("*.lu")):
+            (home / "timber" / path.name).symlink_to(path.resolve())
+    env = {**os.environ, "WOLF_STD": str(WOLF.parent / "std")}
+    more = []
+    if static:
+        real = shutil.which("cc")
+        if not real:
+            raise SystemExit("FAIL there is no cc")
+        cc = home / "bin" / "cc"
+        cc.parent.mkdir()
+        cc.write_text(f'#!/bin/sh\nexec "{real}" -static "$@"\n')
+        cc.chmod(0o755)
+        env["PATH"] = f"{cc.parent}:{env['PATH']}"
+        # A program linked earlier would be taken from the cache as it is. What debuggers want is most of the file, and is left out
+        # with the table of its names.
+        more = ["--no-cache", "--strip=all"]
+    if subprocess.run([WOLF, "build", "--release", *more, "setup.lu", "-o", "setup"], cwd=home, env=env).returncode != 0:
+        print("FAIL setup does not build", flush=True)
+        return 1
+    why = needs(home / "setup") if static else ""
+    if why:
+        print(f"FAIL setup is not static: {why}", flush=True)
+        return 1
+    if static:
+        (home / "licences").mkdir()
+        for name in LICENCES:
+            shutil.copyfile(ROOT / name, home / "licences" / Path(name).name)
+    print(f"PASS {(home / 'setup').relative_to(ROOT)}, {(home / 'setup').stat().st_size} bytes", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
