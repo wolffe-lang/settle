@@ -32,6 +32,17 @@ pub fn keyboard(f: flow.Flow) -> str {
     "/in/buttons/back"
 }
 
+/// The window's title: the page, and then the program.
+pub fn title(f: flow.Flow) -> str {
+    if f.step == flow.CHOOSE { return "Choose a disk - Install PAX" }
+    if f.step == flow.LOOKING { return "Reading the disk - Install PAX" }
+    if f.step == flow.REVIEW { return "Check what will be erased - Install PAX" }
+    if f.step == flow.ASK { return "Erase this disk? - Install PAX" }
+    if f.step == flow.SURE { return "Checking the disk - Install PAX" }
+    if f.step == flow.STOPPED { return "{f.title} - Install PAX" }
+    "Install PAX"
+}
+
 fn told(mut v: page.Page, s: str, ink: int, small: bool) {
     var l = page.look(ink)
     l.wide = page.FILL

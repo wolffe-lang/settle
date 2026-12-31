@@ -145,6 +145,7 @@ fn run(words: Words) -> int {
                 // Another review is read from its beginning.
                 if f.step == flow.REVIEW && step != flow.ASK { ui.reveal(mut u, "/in/lines", 0) }
                 ui.focus(mut u, pages.keyboard(f))
+                ui.title(mut u, pages.title(f))
                 step = f.step
             }
             show(mut u, f)
