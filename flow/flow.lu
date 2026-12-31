@@ -1,0 +1,113 @@
+//! flow: which page the person is at, and what the engine is to be asked next. It knows no window, program or clock: it is told
+//! what was pressed and what the engine answered.
+
+use review
+use words
+
+/// The disks are being read.
+pub const READING: int = 0
+
+/// The person chooses a disk.
+pub const CHOOSE: int = 1
+
+/// The engine makes the review of that disk.
+pub const LOOKING: int = 2
+
+/// The person reads what would be erased.
+pub const REVIEW: int = 3
+
+/// The last question stands over that.
+pub const ASK: int = 4
+
+/// It was answered with yes, and the engine looks at the disks once more.
+pub const SURE: int = 5
+
+/// It cannot go on; `title` and `why` say why.
+pub const STOPPED: int = 6
+
+/// The disk is as it was shown, and may be erased.
+pub const AGREED: int = 7
+
+/// The person left.
+pub const LEFT: int = 8
+
+/// Nothing is to be asked.
+pub const NOTHING: int = 0
+
+/// The engine is to say which disks there are.
+pub const DISKS: int = 1
+
+/// It is to review the disk `target`.
+pub const PLAN: int = 2
+
+/// Where the person is.
+pub struct Flow {
+    pub step: int,
+    pub disks: List[review.Disk],
+    /// The disk that is selected, or -1.
+    pub at: int,
+    pub target: str,
+    pub user: str,
+    /// The review in sight, its list, and the row of it that the keyboard is at.
+    pub shown: review.Answer,
+    pub lines: List[words.Line],
+    pub line: int,
+    pub title: str,
+    pub why: str,
+    /// Whether another try can help.
+    pub again: bool,
+    /// What the engine is to be asked, and a number that is another one for each question.
+    pub ask: int,
+    pub serial: int,
+}
+
+fn wish(mut f: Flow, step: int, ask: int) {
+    f.step = step
+    f.ask = ask
+    f.serial += 1
+}
+
+/// The beginning: the disks are to be read.
+pub fn begin(user: str) -> Flow {
+    Flow {
+        step: READING,
+        disks: List[review.Disk](),
+        at: -1,
+        target: "",
+        user: user,
+        shown: review.broken(""),
+        lines: List[words.Line](),
+        line: -1,
+        title: "",
+        why: "",
+        again: false,
+        ask: DISKS,
+        serial: 1,
+    }
+}
+
+/// Whether the selected disk can be used.
+pub fn can_go(f: Flow) -> bool {
+    f.at >= 0 && f.at < f.disks.len && f.disks[f.at].chosen
+}
+
+fn stop(mut f: Flow, title: str, why: str, again: bool) {
+    f.step = STOPPED
+    f.ask = NOTHING
+    f.title = title
+    f.why = why
+    f.again = again
+}
+
+/// The engine answered what was asked last.
+pub fn answered(mut _f: Flow, take _a: review.Answer) {}
+
+/// The person selected a row.
+pub fn pick(mut f: Flow, index: int) {
+    if index < 0 { return }
+    if f.step == CHOOSE && index < f.disks.len { f.at = index }
+    if f.step == REVIEW && index < f.lines.len { f.line = index }
+}
+
+/// The person pressed the button at this path, or opened a disk, which is the same as `next`.
+pub fn press(mut _f: Flow, _path: str) {}

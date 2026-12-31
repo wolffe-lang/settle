@@ -1,0 +1,180 @@
+//! From page to page: what is pressed, what the engine answers, and where that leads. No window and no engine.
+
+use flow
+use review
+
+const A: str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+const B: str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+
+fn check(name: str, got: str, want: str) {
+    if got == want { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn told(f: flow.Flow) -> str {
+    let steps = [
+        "reading",
+        "choose",
+        "looking",
+        "review",
+        "ask",
+        "sure",
+        "stopped",
+        "agreed",
+        "left",
+    ]
+    let asks = ["", " disks", " plan"]
+    var s = "{steps[f.step]}{asks[f.ask]}"
+    if f.ask != flow.NOTHING { s = s + " {f.serial}" }
+    if f.step == flow.STOPPED { s = s + " {f.again} {f.title}: {f.why}" }
+    s
+}
+
+fn one(name: str, chosen: bool) -> review.Disk {
+    review.Disk {
+        disk: name,
+        model: "WD",
+        serial: "S",
+        size: "2.0 TB",
+        table: "gpt",
+        chosen: chosen,
+        because: "mounted",
+        parts: List[review.Part](),
+    }
+}
+
+fn choices() -> review.Answer {
+    var a = review.broken("")
+    a.kind = review.CHOICES
+    (mut a.disks).push(one("sda", false))
+    (mut a.disks).push(one("vda", true))
+    a
+}
+
+fn plan(id: str) -> review.Answer {
+    var a = review.broken("")
+    a.kind = review.REVIEW
+    a.id = id
+    a.profile = "ext3"
+    (mut a.disks).push(one("vda", true))
+    a
+}
+
+fn refused(code: str, reason: str) -> review.Answer {
+    var a = review.broken("")
+    a.kind = review.REFUSED
+    a.code = code
+    a.reason = reason
+    a
+}
+
+fn choosing() -> flow.Flow {
+    var f = flow.begin("sam")
+    flow.answered(mut f, take choices())
+    f
+}
+
+fn reviewing() -> flow.Flow {
+    var f = choosing()
+    flow.pick(mut f, 1)
+    flow.press(mut f, "/in/buttons/next")
+    flow.answered(mut f, take plan(A))
+    f
+}
+
+fn asking() -> flow.Flow {
+    var f = reviewing()
+    flow.press(mut f, "/in/buttons/erase")
+    f
+}
+
+fn sure() -> flow.Flow {
+    var f = asking()
+    flow.press(mut f, "/ask/buttons/erase")
+    f
+}
+
+fn main() -> int {
+    var f = flow.begin("sam")
+    check("flow.begin", told(f), "reading disks 1")
+    f = choosing()
+    check("flow.choose", "{told(f)} {f.at} {f.disks.len}", "choose -1 2")
+    // Nothing is selected for the person, and without a disk that can be used it does not go on.
+    flow.press(mut f, "/in/buttons/next")
+    check("flow.none.selected", told(f), "choose")
+    flow.pick(mut f, 0)
+    flow.press(mut f, "/in/buttons/next")
+    check("flow.cannot.use", told(f), "choose")
+    flow.pick(mut f, 1)
+    flow.press(mut f, "/in/buttons/next")
+    check("flow.looking", "{told(f)} {f.target}", "looking plan 2 vda")
+    // The person need not wait for it.
+    flow.press(mut f, "/in/buttons/back")
+    check("flow.looking.back", "{told(f)} {f.at}", "choose 1")
+    f = reviewing()
+    check("flow.review", "{told(f)} {f.shown.id == A} {f.line}", "review true -1")
+    flow.press(mut f, "/in/buttons/back")
+    check("flow.review.back", told(f), "choose")
+    f = asking()
+    check("flow.ask", told(f), "ask")
+    flow.press(mut f, "/ask/buttons/back")
+    check("flow.ask.back", told(f), "review")
+    // What is under the question does not hear.
+    f = asking()
+    flow.press(mut f, "/in/buttons/back")
+    check("flow.ask.under", told(f), "ask")
+    f = sure()
+    check("flow.sure", told(f), "sure plan 3")
+    flow.answered(mut f, take plan(A))
+    check("flow.agreed", "{told(f)} {f.target} {f.shown.id == A}", "agreed vda true")
+    let changed = "stopped true This disk has changed: This disk has changed since you checked it. Nothing was written to your disks. Check it again."
+    f = sure()
+    flow.answered(mut f, take plan(B))
+    check("flow.changed", told(f), changed)
+    // Checked again, the page and then the question are shown anew.
+    flow.press(mut f, "/in/buttons/again")
+    check("flow.changed.again", told(f), "looking plan 4")
+    flow.answered(mut f, take plan(B))
+    check("flow.changed.review", "{told(f)} {f.shown.id == B}", "review true")
+    f = sure()
+    flow.answered(mut f, take refused("disk", "no such disk"))
+    check("flow.gone", told(f), changed)
+    // A plan with other contents is another plan, though the disk is the same.
+    f = sure()
+    var other = plan(A)
+    other.profile = "ext2"
+    flow.answered(mut f, take other)
+    check("flow.other.plan", told(f), changed)
+    f = sure()
+    flow.press(mut f, "/in/buttons/back")
+    check("flow.sure.back", told(f), "review")
+    let reading = "stopped true The disks could not be read: The installer could not finish reading your disks. Nothing was written. Try again."
+    f = flow.begin("sam")
+    flow.answered(mut f, take review.broken("the list was cut short"))
+    check("flow.broken.disks", told(f), reading)
+    flow.press(mut f, "/in/buttons/again")
+    check("flow.broken.again", told(f), "reading disks 2")
+    f = sure()
+    flow.answered(mut f, take review.broken("the list was cut short"))
+    check("flow.broken.sure", told(f), reading)
+    // An answer to another question is no answer.
+    f = flow.begin("sam")
+    flow.answered(mut f, take plan(A))
+    check("flow.wrong.answer", told(f), reading)
+    f = choosing()
+    flow.pick(mut f, 1)
+    flow.press(mut f, "/in/buttons/next")
+    flow.answered(mut f, take refused("plan", "too_small"))
+    check(
+        "flow.refused",
+        told(f),
+        "stopped false PAX cannot be installed there: This disk is too small. Choose a larger disk.",
+    )
+    flow.press(mut f, "/in/buttons/back")
+    check("flow.refused.back", told(f), "reading disks 3")
+    f = choosing()
+    flow.press(mut f, "/in/buttons/quit")
+    check("flow.quit", told(f), "left")
+    print("DONE flow")
+    0
+}
