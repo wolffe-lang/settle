@@ -68,6 +68,16 @@ words.refusal.system
 words.refusal.name
 words.refusal.other
 words.fate
+words.phase
+words.count
+words.going
+words.done
+words.failed
+words.untouched
+words.untouched.plan
+words.not.sure
+words.changed.late
+words.unknown
 flow.begin
 flow.choose
 flow.none.selected

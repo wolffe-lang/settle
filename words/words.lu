@@ -2,6 +2,7 @@
 
 use bar
 use review
+use steps
 
 /// A line that says what the lines after it are.
 pub const HEADING: int = 0
@@ -164,4 +165,24 @@ pub fn refusal(code: str, reason: str) -> str {
     }
     if reason == "invalid" { return "That user name cannot be used." }
     "This disk cannot be used: {reason}. Choose another disk."
+}
+
+/// What a step of an install does, for a person.
+pub fn phase(_name: str) -> str {
+    ""
+}
+
+/// How many steps are done.
+pub fn count(_s: steps.Steps) -> str {
+    ""
+}
+
+/// The head of the page while an install runs, and when it has ended.
+pub fn head(_s: steps.Steps) -> str {
+    ""
+}
+
+/// What the person should know there, one paragraph each.
+pub fn state(_s: steps.Steps) -> List[str] {
+    List[str]()
 }
