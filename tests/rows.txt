@@ -67,6 +67,7 @@ words.refusal.small
 words.refusal.system
 words.refusal.name
 words.refusal.other
+words.fate
 flow.begin
 flow.choose
 flow.none.selected
