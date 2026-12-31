@@ -1,6 +1,8 @@
 //! review: what the installer's engine says about the disks, one JSON object a line, as plain values. Nothing here starts a
 //! program or knows a window. What does not have the agreed form is refused whole: a list that is cut short must not be shown.
 
+use std.json
+
 /// The answer could not be read; `wrong` says why.
 pub const BROKEN: int = 0
 
@@ -70,7 +72,159 @@ pub fn broken(why: str) -> Answer {
     }
 }
 
+const ODD: str = "is not one of the list"
+
+const CUT: str = "the list was cut short"
+
+const LATE: str = "something follows the end of the list"
+
+const FIRST: str = "the list does not name one disk to erase, first"
+
+const OTHER: str = "the engine speaks another version of the list"
+
+// A name read from a disk is somebody else's text. The engine writes all of it as printable ASCII, and this holds it to that.
+fn plain(s: str) -> bool {
+    for b in s.bytes() { if b as int < 32 || b as int > 126 { return false } }
+    true
+}
+
+fn text(v: json.Value, key: str) -> str ! {odd} {
+    let s = json.as_str(json.get(v, key) else |_| { return odd }) else |_| { return odd }
+    if !plain(s) { return odd }
+    s
+}
+
+fn number(v: json.Value, key: str) -> int ! {odd} {
+    json.as_int(json.get(v, key) else |_| { return odd }) else |_| { return odd }
+}
+
+fn yes(v: json.Value, key: str) -> bool ! {odd} {
+    json.as_bool(json.get(v, key) else |_| { return odd }) else |_| { return odd }
+}
+
+fn is_id(s: str) -> bool {
+    if s.len != 64 { return false }
+    for b in s.bytes() {
+        let n = b as int
+        if !(n >= 48 && n <= 57 || n >= 97 && n <= 102) { return false }
+    }
+    true
+}
+
+// What was read so far, beside the answer itself.
+struct Reader {
+    out: Answer,
+    writes: int,
+    ended: bool,
+}
+
+fn take_disk(mut r: Reader, v: json.Value) -> () ! {odd} {
+    let choices = r.out.kind == CHOICES
+    var chosen = false
+    if choices {
+        chosen = yes(v, "can")?
+    } else {
+        let fate = text(v, "fate")?
+        if fate != "erased" && fate != "kept" { return odd }
+        chosen = fate == "erased"
+    }
+    let d = Disk {
+        disk: text(v, "disk")?,
+        model: text(v, "model")?,
+        serial: text(v, "serial")?,
+        size: text(v, "size")?,
+        table: text(v, "table")?,
+        chosen: chosen,
+        because: text(v, "because")?,
+        parts: List[Part](),
+    }
+    (mut r.out.disks).push(d)
+}
+
+fn take_volume(mut r: Reader, v: json.Value) -> () ! {odd} {
+    let at = r.out.disks.len - 1
+    if at < 0 { return odd }
+    if text(v, "disk")? != r.out.disks[at].disk { return odd }
+    if r.out.kind == REVIEW {
+        if text(v, "fate")? != (if r.out.disks[at].chosen then "lost" else "kept") { return odd }
+    }
+    let p = Part {
+        slot: number(v, "slot")?,
+        size: text(v, "size")?,
+        system: text(v, "system")?,
+        name: text(v, "name")?,
+    }
+    (mut r.out.disks[at].parts).push(p)
+}
+
+fn take_write(mut r: Reader, v: json.Value) -> () ! {odd} {
+    if r.out.kind != REVIEW || number(v, "entry")? != r.writes + 1 { return odd }
+    r.writes += 1
+    if text(v, "phase")? == "stick-log" { r.out.logs = true }
+}
+
+// The first line says what kind of answer it is.
+fn begin(mut r: Reader, record: str, v: json.Value) -> () ! {odd} {
+    if record == "refused" {
+        r.out.kind = REFUSED
+        r.out.code = text(v, "code")?
+        r.out.reason = text(v, "reason")?
+        r.ended = true
+    } else if record == "choices" {
+        r.out.kind = CHOICES
+    } else if record == "review" {
+        r.out.kind = REVIEW
+        r.out.id = text(v, "id")?
+        r.out.profile = text(v, "profile")?
+        r.out.games = yes(v, "games")?
+        if !is_id(r.out.id) { return odd }
+    } else {
+        return odd
+    }
+}
+
+fn is_whole(r: Reader, v: json.Value) -> bool {
+    let choices = r.out.kind == CHOICES
+    let said = number(v, if choices then "disks" else "writes") else |_| { return false }
+    said == (if choices then r.out.disks.len else r.writes)
+}
+
+fn one_erased(a: Answer) -> bool {
+    if a.disks.len == 0 || !a.disks[0].chosen { return false }
+    for i in 1..a.disks.len { if a.disks[i].chosen { return false } }
+    true
+}
+
 /// Read a whole answer.
-pub fn read(_text: str) -> Answer {
-    broken("not written yet")
+pub fn read(said: str) -> Answer {
+    if said == "" { return broken("the engine said nothing") }
+    // A line without its end may be half of one.
+    let whole = said.ends_with("\n")
+    var r = Reader { out: broken(""), writes: 0, ended: false }
+    var n = 0
+    for line in said.lines() {
+        n += 1
+        if r.ended { return broken(LATE) }
+        let v = json.parse(line) else |_| {
+            return broken(if whole || n == 1 then "line {n} {ODD}" else CUT)
+        }
+        let version = number(v, "v") else |_| { return broken("line {n} {ODD}") }
+        if version != 1 { return broken(OTHER) }
+        let record = text(v, "record") else |_| { return broken("line {n} {ODD}") }
+        if n == 1 {
+            begin(mut r, record, v) else |_| { return broken("line {n} {ODD}") }
+        } else if record == "disk" {
+            take_disk(mut r, v) else |_| { return broken("line {n} {ODD}") }
+        } else if record == "volume" {
+            take_volume(mut r, v) else |_| { return broken("line {n} {ODD}") }
+        } else if record == "write" {
+            take_write(mut r, v) else |_| { return broken("line {n} {ODD}") }
+        } else if record == "end" {
+            if !is_whole(r, v) { return broken(CUT) }
+            r.ended = true
+        }
+    }
+    if !r.ended || !whole { return broken(CUT) }
+    if r.out.kind == REVIEW && !one_erased(r.out) { return broken(FIRST) }
+    r.out
 }

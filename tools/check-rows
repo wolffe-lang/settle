@@ -117,6 +117,9 @@ def plain(family, engines, wanted, failures):
     for engine in engines:
         outs[engine], end = observe(engine, home, [], next(iter(outs.values()), ""))
         judge(f"{engine} {family}", outs[engine], end, wanted, failures)
+    if family == "review" and "native" in engines:
+        out, end = observe("native", home, ["long"])
+        judge(f"native {family}, long", out, end, wanted, failures)
     if len(set(outs.values())) > 1:
         failures.append(f"{family}: the engines printed different things")
 
