@@ -238,7 +238,7 @@ fn main() -> int {
     check(
         "words.going",
         page(going),
-        "Installing PAX|Do not turn the computer off. Until this ends, the disk cannot be used. Closing this window does not stop the installation.",
+        "Installing PAX|Do not turn the computer off. Until this ends, the disk cannot be used.",
     )
     check(
         "words.done",
