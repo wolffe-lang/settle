@@ -43,8 +43,12 @@ ROWS = [
     ("window.agreed", SMALL, {}, ASKED + YES + "wait exit 0\n", None, "agreed nvme0n1 " + "a" * 64, [DISKS, PLAN, PLAN]),
     ("window.changed", SMALL, {"later": "other"}, ASKED + YES + at("This disk has changed") + SAVE, "changed", None, [DISKS, PLAN, PLAN]),
     ("window.closed", SMALL, {}, ASKED + "close\nwait exit 0\n", None, "left", [DISKS, PLAN]),
-    # An engine that does not answer holds nothing up, and it does not outlive the window.
+    # An engine that does not answer holds nothing up.
     ("window.silent", SMALL, {"silent": None}, "wait title Install PAX\nkey tab\n" + SAVE + "key enter\nwait exit 0\n", "reading", "left", [DISKS]),
+    # Whoever goes back does not wait for it, and it is stopped then. The server ends all that a window has started when the window ends,
+    # so this must be seen while the window is still there.
+    ("window.back", SMALL, {"slow": None}, CHOSEN + "key enter\n" + at("Reading the disk") + "key enter\n" + at("Choose a disk")
+     + "pause 7000\nsave it\n", "choose-one", None, [DISKS, PLAN]),
 ]
 
 
@@ -127,6 +131,7 @@ def once(program, server, row):
         wrong = lies((at / "home/it").read_text(), golden, 10 * many)
         if wrong:
             keep = ROOT / ".work" / "rows" / f"{name}.screen"
+            keep.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(at / "home/it", keep)
     if (engine / "pids").exists():
         time.sleep(0.3)

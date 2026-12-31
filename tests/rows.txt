@@ -136,3 +136,4 @@ window.agreed
 window.changed
 window.closed
 window.silent
+window.back

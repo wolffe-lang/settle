@@ -66,9 +66,9 @@ families = ["window"]
 red = ["window.ask", "window.ask.large", "window.ask.enter", "window.agreed", "window.changed"]
 
 [[plant]]
-name = "leave the engine behind when the window goes"
+name = "leave the engine behind when the person goes back"
 file = "engine/engine.lu"
 within = "pub fn forget("
 edits = [["        process.kill(mut e.child) else |_| {}\n", ""]]
 families = ["window"]
-red = ["window.silent"]
+red = ["window.back"]
