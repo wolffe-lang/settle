@@ -1,9 +1,9 @@
-//! setup: the graphical installer of PAX, as far as it goes: the person chooses a disk, reads what an install would erase, keep and
+//! settle: the graphical installer for PAX, as far as it goes: the person chooses a disk, reads what an install would erase, keep and
 //! write, and is asked once more. It writes to no disk. What it shows comes from the installer's engine, which it starts as another
 //! process.
 //!
 //! ```text
-//! setup [--user NAME] [--games] [--fonts DIRECTORY] [--light] ENGINE [WORD...]
+//! settle [--user NAME] [--games] [--fonts DIRECTORY] [--light] ENGINE [WORD...]
 //! ```
 //!
 //! After a yes it prints `agreed DISK ID` and ends with 0; the engine takes that id in place of a typed confirmation, and refuses if
@@ -32,7 +32,7 @@ struct Words {
 
 fn complain(text: str) {
     var err = fs.stderr()
-    fs.write(mut err, "setup: {text}\n") else |_| {}
+    fs.write(mut err, "settle: {text}\n") else |_| {}
 }
 
 fn words_of(said: List[str]) -> Words ! {usage} {
@@ -115,7 +115,7 @@ fn put(mut e: engine.Engine, mut w: poll.Waiter, mut f: flow.Flow, words: Words)
 fn run(words: Words) -> int {
     var w = poll.open() else |_| { return 1 }
     let wish = ui.Wish {
-        name: "setup",
+        name: "settle",
         title: "Install PAX",
         wide: 800,
         high: 600,
@@ -171,12 +171,12 @@ fn run(words: Words) -> int {
 fn main() -> int {
     let said = env.args()
     if said.len == 1 && said[0] == "--version" {
-        print("setup {VERSION}")
+        print("settle {VERSION}")
         return 0
     }
     let words = words_of(said) else |_| {
         complain(
-            "usage: setup [--user NAME] [--games] [--fonts DIRECTORY] [--light] ENGINE [WORD...]",
+            "usage: settle [--user NAME] [--games] [--fonts DIRECTORY] [--light] ENGINE [WORD...]",
         )
         return 2
     }

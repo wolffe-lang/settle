@@ -7,7 +7,7 @@
     - Our own files contain no `unsafe`, `extern` or `import c`.
     - Each module uses only what is listed here: so what decides knows no window, clock, file or program.
     - Every public item of a module has a `///` comment.
-    - `setup --version` says what wolf.pkg says.
+    - `settle --version` says what wolf.pkg says.
     - Every file of our own is formatted as `wolf fmt` would.
 """
 import hashlib
@@ -23,7 +23,7 @@ LICENCES = {
     "LICENSE-TRAINING-DATA": "39d16667f8215642b3e1f6b65c5169dc4ca288c5cef87b17f2c16a0be5a74da3",
 }
 USES = {
-    "setup.lu": {"engine", "flow", "pages", "review", "std.env", "std.fs", "std.poll", "timber.theme", "timber.ui"},
+    "settle.lu": {"engine", "flow", "pages", "review", "std.env", "std.fs", "std.poll", "timber.theme", "timber.ui"},
     "review": {"std.json"},
     "words": {"review"},
     "flow": {"review", "words"},
@@ -58,9 +58,9 @@ def main():
                 bad.append(f"{where}:{n}: {top} may not use {used[1]}")
             if top != "tests" and re.match(r"pub (fn|struct|const|error)", code) and not lines[n - 2].startswith("///"):
                 bad.append(f"{where}:{n}: a public item without a comment")
-    said = [re.search(p, (ROOT / f).read_text())[1] for f, p in (("setup.lu", r'VERSION: str = "(.*)"'), ("wolf.pkg", r'version: "(.*)"'))]
+    said = [re.search(p, (ROOT / f).read_text())[1] for f, p in (("settle.lu", r'VERSION: str = "(.*)"'), ("wolf.pkg", r'version: "(.*)"'))]
     if said[0] != said[1]:
-        bad.append(f"setup.lu: this is version {said[0]}, and in wolf.pkg {said[1]}")
+        bad.append(f"settle.lu: this is version {said[0]}, and in wolf.pkg {said[1]}")
     got = subprocess.run([WOLF, "fmt", "--check", *own], cwd=ROOT, capture_output=True, text=True)
     if got.returncode != 0:
         bad.append("wolf fmt --check: " + (got.stdout + got.stderr).strip()[:2000])

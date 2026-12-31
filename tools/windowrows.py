@@ -84,7 +84,7 @@ def alive(pid):
 def once(program, server, row):
     name, (size, scale, screen), files, steps, picture, says, asked = row
     # The server refuses a directory that others may write to, and a socket's path has a short most.
-    at = Path(tempfile.mkdtemp(prefix="setup-", dir="/tmp")).resolve()
+    at = Path(tempfile.mkdtemp(prefix="settle-", dir="/tmp")).resolve()
     engine = at / "engine"
     for part in ("home", "server", "engine"):
         (at / part).mkdir(mode=0o700)

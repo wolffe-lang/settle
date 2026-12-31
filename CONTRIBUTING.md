@@ -2,7 +2,7 @@
 
 ## Sources
 
-setup is written from its own design. **Do not read the source of another installer or toolkit**, whatever its licence, while working
+settle is written from its own design. **Do not read the source of another installer or toolkit**, whatever its licence, while working
 on this one. The organization's own repositories may be read. What the engine says is described in PAX, in `docs/INSTALL-REVIEW.md`.
 
 ## Tests come first
@@ -14,12 +14,12 @@ on this one. The organization's own repositories may be read. What the engine sa
 planted fault in `tests/plants.toml`, and `tools/check-plants` demands that it turns exactly the rows it names red.
 
 The pictures of `tests/scenes/goldens` are drawn by `tools/draw-goldens`, which reads a description written by hand and uses no part of
-setup, and of timber only its own second drawer. They are never copied from what setup drew. A commit that changes one says why the
+settle, and of timber only its own second drawer. They are never copied from what settle drew. A commit that changes one says why the
 pixels should change.
 
 ## The code
 
-- `setup.lu` is the program: the window, and what happens in it.
+- `settle.lu` is the program: the window, and what happens in it.
 - `review/` reads what the engine says. It refuses what is not in the agreed form.
 - `words/` has every sentence of the pages. It decides nothing.
 - `flow/` says which page the person is at and what the engine is asked next. It knows no window, program or clock.

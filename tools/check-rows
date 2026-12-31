@@ -180,7 +180,7 @@ def main():
             got = run([sys.executable, "-I", ROOT / "tools/build"], ROOT)
             if got.returncode:
                 raise SystemExit((got.stdout + got.stderr)[-6000:])
-            windowrows.play(ROOT / ".work/setup/setup", a.server.resolve(), rows[family], failures)
+            windowrows.play(ROOT / ".work/settle/settle", a.server.resolve(), rows[family], failures)
         elif family == "scenes":
             scenes(rows[family], failures)
         else:

@@ -1,19 +1,19 @@
-# setup
+# settle
 
-The graphical installer of [PAX](https://github.com/wolffe-lang/pax), written in
+settle: the graphical installer for [PAX](https://github.com/wolffe-lang/pax), in
 [wolf](https://github.com/wolffe-lang/wolf-lang) with [timber](https://github.com/wolffe-lang/timber), the toolkit of its desktop.
 
 **Status: early. It installs nothing yet.** It shows the disks, what an install on one of them would erase, keep and write, and
 asks once more. After a yes it says which disk was agreed to, and ends. The page that shows an install in progress is not there yet.
 
 ```sh
-setup [--user NAME] [--games] [--fonts DIRECTORY] [--light] ENGINE [WORD...]
+settle [--user NAME] [--games] [--fonts DIRECTORY] [--light] ENGINE [WORD...]
 ```
 
-`ENGINE` is PAX's text installer, `pax-install`, or whatever starts it with the rights to read the disks. Setup asks it with
+`ENGINE` is PAX's text installer, `pax-install`, or whatever starts it with the rights to read the disks. Settle asks it with
 `--choices` and `--review`, which write nothing, and shows the answers. The window itself needs no rights, and opens no disk.
 
-If the person agrees, setup prints `agreed DISK ID` and ends with 0. The engine takes that id in place of a typed confirmation, and
+If the person agrees, settle prints `agreed DISK ID` and ends with 0. The engine takes that id in place of a typed confirmation, and
 refuses if the disk is not as it was shown. If the person leaves, it prints `left` and ends with 0. Without a window it ends with 1,
 and with 2 if its words make no sense.
 
@@ -31,7 +31,7 @@ and with 2 if its words make no sense.
 ```sh
 python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin/
 python3 -I tools/fetch-libraries     # timber and what it draws with, into .deps/
-python3 -I tools/build               # setup itself, into .work/setup/; with --static, on Linux, one that needs no libraries
+python3 -I tools/build               # settle itself, into .work/settle/; with --static, on Linux, one that needs no libraries
 python3 -I tools/build-server        # a display server without a screen, for the rows
 python3 -I tools/check-source        # licences, formatting, what may use what
 python3 -I tools/check-rows          # every row, on every engine that can run it
