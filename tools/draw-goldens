@@ -186,7 +186,7 @@ FATES = {"lost": ("danger", "on_danger", "Erased"), "new": ("fill", "on_fill", "
 
 
 def strip(sheet, x, y, w, label, pieces):
-    """A disk 36 points high, a point between two pieces. `pieces` are a fate, bytes, a name and a size; a tenth of the disk has room
+    """A disk 36 points high, a point between two pieces. `pieces` are a fate, bytes, a name and a size; a seventh of the disk has room
     for the last two."""
     s, small = sheet.s, sheet.high("small")
     sheet.write(x, y + (36 * s - small) // 2, label, "small", "quiet")
@@ -196,7 +196,7 @@ def strip(sheet, x, y, w, label, pieces):
     for wide, (fate, size, *texts) in zip(shared(w - s * (len(pieces) - 1), [max(1, p[1] // unit) for p in pieces], 2 * s), pieces):
         ground, ink, _ = FATES[fate]
         sheet.round(x, y, wide, 36 * s, ground, 0 if len(pieces) > 60 else 3)
-        if texts[0] and size >= whole // 10:
+        if texts[0] and size >= whole // 7:
             for n, text in enumerate(t for t in texts if t):
                 text = sheet.pens["small"].face.shorten(text, wide - 8 * s, False)
                 sheet.write(x + 4 * s, y + 4 * s + n * small, text, "small", ink)
