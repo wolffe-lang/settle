@@ -40,6 +40,8 @@ pub const DISKS: int = 1
 /// It is to review the disk `target`.
 pub const PLAN: int = 2
 
+const GONE: str = "This disk has changed"
+
 /// Where the person is.
 pub struct Flow {
     pub step: int,
@@ -99,8 +101,62 @@ fn stop(mut f: Flow, title: str, why: str, again: bool) {
     f.again = again
 }
 
+fn unread(mut f: Flow) {
+    stop(
+        mut f,
+        "The disks could not be read",
+        "The installer could not finish reading your disks. Nothing was written. Try again.",
+        true,
+    )
+}
+
+fn changed(mut f: Flow) {
+    stop(
+        mut f,
+        GONE,
+        "This disk has changed since you checked it. Nothing was written to your disks. Check it again.",
+        true,
+    )
+}
+
 /// The engine answered what was asked last.
-pub fn answered(mut _f: Flow, take _a: review.Answer) {}
+pub fn answered(mut f: Flow, a: review.Answer) {
+    let step = f.step
+    f.ask = NOTHING
+    if step == READING {
+        if a.kind != review.CHOICES {
+            unread(mut f)
+            return
+        }
+        f.step = CHOOSE
+        f.disks = copy a.disks
+        f.at = -1
+        return
+    }
+    if step != LOOKING && step != SURE { return }
+    if a.kind == review.REFUSED {
+        // Between the page and the yes, a disk that cannot be used any more is one that has changed.
+        if step == SURE {
+            changed(mut f)
+        } else {
+            stop(mut f, "PAX cannot be installed there", words.refusal(a.code, a.reason), false)
+        }
+        return
+    }
+    if a.kind != review.REVIEW {
+        unread(mut f)
+        return
+    }
+    if step == SURE {
+        let same = a.id == f.shown.id && a.profile == f.shown.profile && a.games == f.shown.games
+        if same { f.step = AGREED } else { changed(mut f) }
+        return
+    }
+    f.step = REVIEW
+    f.lines = copy words.lines(a)
+    f.line = -1
+    f.shown = copy a
+}
 
 /// The person selected a row.
 pub fn pick(mut f: Flow, index: int) {
@@ -109,5 +165,36 @@ pub fn pick(mut f: Flow, index: int) {
     if f.step == REVIEW && index < f.lines.len { f.line = index }
 }
 
-/// The person pressed the button at this path, or opened a disk, which is the same as `next`.
-pub fn press(mut _f: Flow, _path: str) {}
+/// The person closes the window, wherever they are.
+pub fn leave(mut f: Flow) {
+    f.step = LEFT
+    f.ask = NOTHING
+}
+
+/// The person pressed the button at this path. A disk that is opened is pressed as `next`.
+pub fn press(mut f: Flow, path: str) {
+    if f.step == ASK {
+        if path == "/ask/buttons/back" { f.step = REVIEW }
+        if path == "/ask/buttons/erase" { wish(mut f, SURE, PLAN) }
+        return
+    }
+    if path == "/in/buttons/quit" {
+        leave(mut f)
+    } else if path == "/in/buttons/next" {
+        if f.step == CHOOSE && can_go(f) {
+            f.target = f.disks[f.at].disk
+            wish(mut f, LOOKING, PLAN)
+        }
+    } else if path == "/in/buttons/erase" {
+        if f.step == REVIEW { f.step = ASK }
+    } else if path == "/in/buttons/again" {
+        if f.step != STOPPED || !f.again { return }
+        if f.title == GONE { wish(mut f, LOOKING, PLAN) } else { wish(mut f, READING, DISKS) }
+    } else if path == "/in/buttons/back" {
+        f.ask = NOTHING
+        if f.step == LOOKING || f.step == REVIEW { f.step = CHOOSE }
+        if f.step == SURE { f.step = REVIEW }
+        // What is there may have changed, or the page would not stand here.
+        if f.step == STOPPED { wish(mut f, READING, DISKS) }
+    }
+}
