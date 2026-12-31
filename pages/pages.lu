@@ -139,7 +139,7 @@ fn small(ink: int) -> page.Look {
 }
 
 // The pieces of a disk side by side, each as wide as its part of the whole, but never less than can be seen. A piece that takes a
-// tenth of the disk has room for its name and size; the others stand in the list below.
+// seventh of the disk has room for its name and size; the others stand in the list below.
 fn strip(mut v: page.Page, label: str, pieces: List[bar.Piece]) {
     var whole: int = 0
     for p in pieces { whole += p.bytes }
@@ -160,7 +160,7 @@ fn strip(mut v: page.Page, label: str, pieces: List[bar.Piece]) {
         one.least = 2
         one.ground = ground_of(p.fate)
         one.round = if pieces.len > 60 then 0 else 3
-        let named = p.name != "" && p.bytes >= whole / 10
+        let named = p.name != "" && p.bytes >= whole / 7
         if named { one.pad = 4 }
         page.column(mut v, "", one)
         if named {
