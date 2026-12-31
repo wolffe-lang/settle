@@ -22,6 +22,7 @@ fn told(f: flow.Flow) -> str {
         "stopped",
         "agreed",
         "left",
+        "install",
     ]
     let asks = ["", " disks", " plan"]
     var s = "{steps[f.step]}{asks[f.ask]}"
@@ -180,6 +181,26 @@ fn main() -> int {
     f = asking()
     flow.leave(mut f)
     check("flow.leave", told(f), "left")
+    // An install that runs has no way back and no button; when it has ended, the person can only leave.
+    f = sure()
+    flow.answered(mut f, plan(A))
+    flow.install(mut f)
+    let said = "{{\"v\":1,\"sequence\":1,\"phase\":\"gpt\",\"state\":\"started\",\"step\":1,\"steps\":2,\"last_durable\":null,\"code\":\"ok\"}}\n"
+    flow.heard(mut f, said.bytes())
+    for path in [
+        "/in/buttons/back",
+        "/in/buttons/quit",
+        "/in/buttons/close",
+        "/ask/buttons/erase",
+    ] { flow.press(mut f, path) }
+    check("flow.install", "{told(f)} {f.how.step}", "install 1")
+    flow.heard(mut f, "nonsense\n".bytes())
+    flow.press(mut f, "/in/buttons/close")
+    check("flow.install.close", told(f), "left")
+    // Nobody can begin an install that was not agreed to.
+    f = asking()
+    flow.install(mut f)
+    check("flow.install.unasked", told(f), "ask")
     print("DONE flow")
     0
 }

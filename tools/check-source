@@ -27,8 +27,8 @@ USES = {
     "review": {"std.json"},
     "words": {"bar", "review", "steps"},
     "bar": {"review"},
-    "flow": {"bar", "review", "words"},
-    "pages": {"bar", "flow", "timber.page", "timber.theme", "words"},
+    "flow": {"bar", "review", "steps", "words"},
+    "pages": {"bar", "flow", "steps", "timber.page", "timber.theme", "words"},
     "steps": {"std.json"},
     "engine": {"std.fs", "std.poll", "std.process"},
 }

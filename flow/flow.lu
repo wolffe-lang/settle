@@ -3,6 +3,7 @@
 
 use bar
 use review
+use steps
 use words
 
 /// The disks are being read.
@@ -31,6 +32,9 @@ pub const AGREED: int = 7
 
 /// The person left.
 pub const LEFT: int = 8
+
+/// The disk is being written, or that has ended: `how` says how far it is.
+pub const INSTALL: int = 9
 
 /// Nothing is to be asked.
 pub const NOTHING: int = 0
@@ -67,6 +71,7 @@ pub struct Flow {
     /// What the engine is to be asked, and a number that is another one for each question.
     pub ask: int,
     pub serial: int,
+    pub how: steps.Steps,
 }
 
 fn wish(mut f: Flow, step: int, ask: int) {
@@ -93,7 +98,18 @@ pub fn begin(user: str) -> Flow {
         again: false,
         ask: DISKS,
         serial: 1,
+        how: steps.begin(),
     }
+}
+
+/// The engine has been told to install on the disk that was agreed to.
+pub fn install(mut f: Flow) {
+    if f.step == AGREED { f.step = INSTALL }
+}
+
+/// More of what the engine writes about the install.
+pub fn heard(mut f: Flow, more: List[byte]) {
+    if f.step == INSTALL { let _new = steps.feed(mut f.how, more) }
 }
 
 /// Whether the selected disk can be used.
@@ -191,6 +207,11 @@ pub fn press(mut f: Flow, path: str) {
     if f.step == ASK {
         if path == "/ask/buttons/back" { f.step = REVIEW }
         if path == "/ask/buttons/erase" { wish(mut f, SURE, PLAN) }
+        return
+    }
+    // An install that runs is not stopped from here, and its page has no button then.
+    if f.step == INSTALL {
+        if path == "/in/buttons/close" && f.how.state != steps.GOING { leave(mut f) }
         return
     }
     if path == "/in/buttons/quit" {
