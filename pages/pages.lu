@@ -1,20 +1,197 @@
-//! pages: what stands in the window at each step, said with the toolkit.
+//! pages: what stands in the window at each step, said with the toolkit. Every length is in points, so a page is the same at each
+//! scale, and what does not fit in the middle is scrolled: there is no most of disks or partitions.
 
 use flow
 use timber.page
 use timber.theme
+use words
+
+/// The height of a row in the list of disks.
+pub const DISK_ROW: int = 48
+
+/// The height of a row in the list of what is lost and kept.
+pub const LINE_ROW: int = 24
+
+const EDGE: int = 20
+
+const ROOM: int = 12
 
 /// The list in the middle of the page and how many rows it has: "" and 0 if there is none.
-pub fn list_of(_f: flow.Flow) -> (str, int) {
+pub fn list_of(f: flow.Flow) -> (str, int) {
+    if f.step == flow.CHOOSE { return ("/in/disks", f.disks.len) }
+    if f.step == flow.REVIEW || f.step == flow.ASK { return ("/in/lines", f.lines.len) }
     ("", 0)
 }
 
-/// What gets the keyboard when the person comes to this page.
-pub fn keyboard(_f: flow.Flow) -> str {
-    ""
+/// What gets the keyboard when the person comes to this page: never what erases.
+pub fn keyboard(f: flow.Flow) -> str {
+    if f.step == flow.CHOOSE { return "/in/disks" }
+    if f.step == flow.READING { return "/in/buttons/quit" }
+    if f.step == flow.ASK { return "/ask/buttons/back" }
+    if f.step == flow.STOPPED && f.again { return "/in/buttons/again" }
+    "/in/buttons/back"
+}
+
+fn told(mut v: page.Page, s: str, ink: int, small: bool) {
+    var l = page.look(ink)
+    l.wide = page.FILL
+    if small { l.style = page.SMALL }
+    page.paragraph(mut v, "", s, l)
+}
+
+fn row_text(mut v: page.Page, s: str, ink: int, small: bool) {
+    var l = page.look(ink)
+    l.wide = page.FILL
+    // The size stands at the end, and stays in sight.
+    l.cut = page.CUT_MIDDLE
+    if small { l.style = page.SMALL }
+    page.text(mut v, "", s, l)
+}
+
+fn begin_buttons(mut v: page.Page) {
+    var b = page.box(page.FILL, page.NATURAL)
+    b.gap = 8
+    page.row(mut v, "buttons", b)
+}
+
+fn list_box() -> page.Box {
+    var b = page.box(page.FILL, page.FILL)
+    b.ground = theme.STRIP
+    b.round = 6
+    b
+}
+
+fn choose(mut v: page.Page, f: flow.Flow, first: int, end: int) {
+    told(mut v, "Choose a disk for PAX", theme.TEXT, false)
+    page.list(mut v, "disks", "Disks", f.disks.len, f.at, DISK_ROW, list_box())
+    for i in first..end {
+        page.item(mut v, i, i == f.at, 0)
+        page.space(mut v, ROOM)
+        var b = page.box(page.FILL, page.NATURAL)
+        b.gap = 2
+        page.column(mut v, "", b)
+        let can = f.disks[i].chosen
+        row_text(mut v, words.disk(f.disks[i]), if can then theme.TEXT else theme.QUIET, false)
+        row_text(mut v, words.facts(f.disks[i]), theme.QUIET, true)
+        page.end(mut v)
+        page.space(mut v, ROOM)
+        page.end(mut v)
+    }
+    page.end(mut v)
+    let below = if f.disks.len == 0 {
+        "No disks were found."
+    } else if f.at < 0 {
+        "Choose the disk that PAX will have. Everything on it will be erased."
+    } else {
+        words.choice(f.disks[f.at])
+    }
+    told(mut v, below, theme.QUIET, false)
+    begin_buttons(mut v)
+    page.button(mut v, "quit", "Quit", true, false)
+    page.space(mut v, page.FILL)
+    page.button(mut v, "next", "Continue", flow.can_go(f), true)
+    page.end(mut v)
+}
+
+fn plan(mut v: page.Page, f: flow.Flow, first: int, end: int) {
+    told(mut v, "Check what will be erased", theme.TEXT, false)
+    told(mut v, "This disk will be erased", theme.DANGER, false)
+    var b = page.box(page.FILL, page.NATURAL)
+    b.pad = ROOM
+    b.gap = 4
+    b.ground = theme.STRIP
+    b.round = 6
+    page.column(mut v, "erased", b)
+    told(mut v, words.disk(f.shown.disks[0]), theme.TEXT, false)
+    told(mut v, words.facts(f.shown.disks[0]), theme.QUIET, true)
+    told(mut v, words.loss(f.shown.disks[0]), theme.TEXT, false)
+    page.end(mut v)
+    page.list(
+        mut v,
+        "lines",
+        "What is lost and what stays",
+        f.lines.len,
+        f.line,
+        LINE_ROW,
+        list_box(),
+    )
+    for i in first..end {
+        let kind = f.lines[i].kind
+        page.item(mut v, i, false, 0)
+        page.space(mut v, if kind == words.HEADING then ROOM else 2 * ROOM)
+        let strong = kind == words.HEADING || kind == words.DISK || kind == words.LOST
+        let small = kind == words.FACTS || kind == words.KEPT
+        row_text(mut v, f.lines[i].text, if strong then theme.TEXT else theme.QUIET, small)
+        page.space(mut v, ROOM)
+        page.end(mut v)
+    }
+    page.end(mut v)
+    for s in words.notes(f.shown, f.user) { told(mut v, s, theme.QUIET, true) }
+    begin_buttons(mut v)
+    page.button(mut v, "back", "Back", true, false)
+    page.space(mut v, page.FILL)
+    page.danger(mut v, "erase", "Erase this disk and install PAX", true)
+    page.end(mut v)
+}
+
+fn question(mut v: page.Page, f: flow.Flow) {
+    let asked = words.question(f.shown.disks[0])
+    page.dialog(mut v, "ask", asked, "buttons/back", 0, true)
+    told(mut v, asked, theme.TEXT, false)
+    told(mut v, words.stake(f.shown.disks[0]), theme.TEXT, false)
+    begin_buttons(mut v)
+    page.button(mut v, "back", "Go back", true, false)
+    page.space(mut v, page.FILL)
+    page.danger(mut v, "erase", "Erase and install", true)
+    page.end(mut v)
+    page.end(mut v)
+}
+
+fn message(mut v: page.Page, f: flow.Flow) {
+    let stopped = f.step == flow.STOPPED
+    let head = if stopped {
+        copy f.title
+    } else if f.step == flow.READING {
+        "Reading the disks"
+    } else if f.step == flow.LOOKING {
+        "Reading what is on the disk"
+    } else {
+        "Checking the disk once more"
+    }
+    told(mut v, head, theme.TEXT, false)
+    told(mut v, if stopped then f.why else "This writes nothing to your disks.", theme.QUIET, false)
+    page.space(mut v, page.FILL)
+    begin_buttons(mut v)
+    let first = f.step == flow.READING || stopped && f.again
+    page.button(
+        mut v,
+        if first then "quit" else "back",
+        if first then "Quit" else "Back",
+        true,
+        false,
+    )
+    page.space(mut v, page.FILL)
+    if stopped && f.again { page.button(mut v, "again", "Check again", true, true) }
+    page.end(mut v)
 }
 
 /// The window at this step, with the rows from `first` up to `end` of its list.
-pub fn describe(_f: flow.Flow, _first: int, _end: int) -> page.Page {
-    page.page(theme.SHEET)
+pub fn describe(f: flow.Flow, first: int, end: int) -> page.Page {
+    var v = page.page(theme.SHEET)
+    var b = page.box(page.FILL, page.FILL)
+    b.pad = EDGE
+    b.gap = 8
+    page.column(mut v, "in", b)
+    let (_, count) = list_of(f)
+    let to = if end < count then end else count
+    if f.step == flow.CHOOSE {
+        choose(mut v, f, first, to)
+    } else if f.step == flow.REVIEW || f.step == flow.ASK {
+        plan(mut v, f, first, to)
+    } else {
+        message(mut v, f)
+    }
+    page.end(mut v)
+    if f.step == flow.ASK { question(mut v, f) }
+    v
 }
