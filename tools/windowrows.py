@@ -11,7 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SMALL, LARGE = ("800x600", "1/1", "1280x800"), ("1280x1024", "2/1", "1600x1300")
-OPEN = "wait windows 1\nresize {0} {1}\nwait size {2} {3}\nwait title Install PAX\npause 600\n"
+# The pointer goes to a corner of the screen, or its arrow would be on the picture.
+OPEN = "wait windows 1\nscreen {2} {3}\nresize {0} {1}\nwait size {0} {1}\nwait title Install PAX\npause 600\n"
 CHOSEN = "key down\nwait picture\npause 200\n"
 REVIEWED = CHOSEN + "key enter\npause 800\n"
 ASKED = REVIEWED + "key tab\npause 200\nkey enter\npause 400\n"
@@ -93,7 +94,7 @@ def once(program, server, row):
         (engine / part).write_text((ROOT / "tests/window" / source).read_text() if source else "")
     wide, high = (int(x) for x in size.split("x"))
     many = int(scale[0])
-    (at / "steps").write_text(OPEN.format(wide // many, high // many, wide, high) + steps)
+    (at / "steps").write_text(OPEN.format(wide // many, high // many, *(int(x) - 1 for x in screen.split("x"))) + steps)
     host = subprocess.Popen(
         [server, "--screen", screen, "--scale", scale, "--scenario", at / "steps", at / "server", "--", program, "--user", "sam",
          "--fonts", ROOT / ".deps/glyph/fonts", engine / "engine", engine],
