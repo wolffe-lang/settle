@@ -1,0 +1,10 @@
+#!/bin/sh
+# Stands in for the installer's engine: it writes down how it was asked and answers with files. DIR is its first word. DIR/later, if
+# there, is the answer to every review but the first. DIR/silent makes it say nothing for a minute.
+at=$1; shift
+echo "$*" >> "$at/asked"
+echo $$ >> "$at/pids"
+if [ -e "$at/silent" ]; then exec sleep 60; fi
+if [ "$1" = --choices ]; then exec cat "$at/disks"; fi
+if [ -e "$at/later" ] && [ "$(grep -c '^--review' "$at/asked")" -gt 1 ]; then exec cat "$at/later"; fi
+exec cat "$at/review"

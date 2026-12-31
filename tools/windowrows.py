@@ -1,0 +1,139 @@
+"""The rows of the family `window`: the program itself, in front of the display server without a screen, with a stand-in for the
+installer's engine. A window's picture is compared with one that tools/draw-goldens drew. tools/check-rows calls `play`."""
+import lzma
+import os
+import shutil
+import signal
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SMALL, LARGE = ("800x600", "1/1", "1280x800"), ("1280x1024", "2/1", "1600x1300")
+OPEN = "wait windows 1\nresize {0} {1}\nwait size {2} {3}\nwait title Install PAX\npause 600\n"
+CHOSEN = "key down\nwait picture\npause 200\n"
+REVIEWED = CHOSEN + "key enter\npause 800\n"
+ASKED = REVIEWED + "key tab\npause 200\nkey enter\npause 400\n"
+YES = "key tab\npause 200\nkey enter\n"
+# The name of a row, the size, what is in the engine's directory beside its usual answers, the steps, the picture that `save` must have
+# made, what the program prints, and what the engine was asked.
+DISKS, PLAN = "--choices", "--review --target nvme0n1 --user sam --games no"
+ROWS = [
+    ("window.choose", SMALL, {}, CHOSEN + "save it\n", "choose-one", None, [DISKS]),
+    ("window.choose.large", LARGE, {}, CHOSEN + "save it\n", "choose-one", None, [DISKS]),
+    ("window.review", SMALL, {}, REVIEWED + "save it\n", "review", None, [DISKS, PLAN]),
+    ("window.review.large", LARGE, {}, REVIEWED + "save it\n", "review", None, [DISKS, PLAN]),
+    ("window.ask", SMALL, {}, ASKED + "save it\n", "ask", None, [DISKS, PLAN]),
+    ("window.ask.large", LARGE, {}, ASKED + "save it\n", "ask", None, [DISKS, PLAN]),
+    # Enter at once, or Escape, goes back, and the engine is asked nothing more.
+    ("window.ask.enter", SMALL, {}, ASKED + "key enter\npause 800\nsave it\n", "review", None, [DISKS, PLAN]),
+    ("window.ask.escape", SMALL, {}, ASKED + "key escape\npause 800\nsave it\n", "review", None, [DISKS, PLAN]),
+    ("window.agreed", SMALL, {}, ASKED + YES + "wait exit 0\n", None, "agreed nvme0n1 " + "a" * 64, [DISKS, PLAN, PLAN]),
+    ("window.changed", SMALL, {"later": "other"}, ASKED + YES + "pause 800\nsave it\n", "changed", None, [DISKS, PLAN, PLAN]),
+    ("window.closed", SMALL, {}, ASKED + "close\nwait exit 0\n", None, "left", [DISKS, PLAN]),
+    # An engine that does not answer holds nothing up, and it does not outlive the window.
+    ("window.silent", SMALL, {"silent": None}, "key tab\npause 300\nsave it\nkey enter\nwait exit 0\n", "reading", "left", [DISKS]),
+]
+
+
+def pixels(text):
+    lines = text.split("\n")
+    wide, high = (int(x) for x in lines[0].split()[1:3])
+    rows = []
+    for line in lines[1:high + 1]:
+        row = []
+        for part in line.split():
+            n, colour = part.split("*") if "*" in part else (1, part)
+            row += [colour] * int(n)
+        rows.append(row)
+    return wide, high, rows
+
+
+def lies(screen, golden, corner):
+    """Whether the window on the screen is this picture, but for the lower corners, which the server cuts round."""
+    _, _, there = pixels(screen)
+    wide, high, want = pixels(golden)
+    first = want[0]
+    best = wide * high
+    for y in range(len(there) - high + 1):
+        for x in range(len(there[y]) - wide + 1):
+            if there[y][x] != first[0] or there[y][x:x + wide] != first or there[y + 25][x:x + wide] != want[25]:
+                continue
+            off = 0
+            for n in range(high):
+                cut = corner if n >= high - corner else 0
+                a, b = there[y + n][x + cut:x + wide - cut], want[n][cut:wide - cut]
+                if a != b:
+                    off += sum(p != q for p, q in zip(a, b))
+            if off == 0:
+                return ""
+            best = min(best, off)
+    return f"{best} pixels differ at the best place"
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
+
+
+def once(program, server, row):
+    name, (size, scale, screen), files, steps, picture, says, asked = row
+    # The server refuses a directory that others may write to, and a socket's path has a short most.
+    at = Path(tempfile.mkdtemp(prefix="setup-", dir="/tmp")).resolve()
+    engine = at / "engine"
+    for part in ("home", "server", "engine"):
+        (at / part).mkdir(mode=0o700)
+    for part in ("disks", "review", "engine"):
+        shutil.copy(ROOT / "tests/window" / part, engine / part)
+    for part, source in files.items():
+        (engine / part).write_text((ROOT / "tests/window" / source).read_text() if source else "")
+    wide, high = (int(x) for x in size.split("x"))
+    many = int(scale[0])
+    (at / "steps").write_text(OPEN.format(wide // many, high // many, wide, high) + steps)
+    host = subprocess.Popen(
+        [server, "--screen", screen, "--scale", scale, "--scenario", at / "steps", at / "server", "--", program, "--user", "sam",
+         "--fonts", ROOT / ".deps/glyph/fonts", engine / "engine", engine],
+        cwd=at / "home", env={"PATH": "/usr/bin:/bin", "HOME": str(at / "home"), "SHELL": "/bin/sh", "LANG": "C.UTF-8"},
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    try:
+        out, _ = host.communicate(timeout=60)
+    except subprocess.TimeoutExpired:
+        os.killpg(host.pid, signal.SIGKILL)
+        out, _ = host.communicate()
+        return "no end after 60 s: " + out[-600:]
+    wrong = "" if host.returncode == 0 else f"exit {host.returncode}: {out[-600:]}"
+    if not wrong and says is not None and says not in out.splitlines():
+        wrong = f"it printed {out[-600:]!r}"
+    was = (engine / "asked").read_text().splitlines() if (engine / "asked").exists() else []
+    if not wrong and was != asked:
+        wrong = f"the engine was asked {was}"
+    if not wrong and picture:
+        golden = lzma.decompress((ROOT / f"tests/scenes/goldens/{picture}-{size}-dark.px.xz").read_bytes()).decode()
+        wrong = lies((at / "home/it").read_text(), golden, 10 * many)
+        if wrong:
+            keep = ROOT / ".work" / "rows" / f"{name}.screen"
+            shutil.copy(at / "home/it", keep)
+    if (engine / "pids").exists():
+        time.sleep(0.3)
+        left = [p for p in (int(x) for x in (engine / "pids").read_text().split()) if alive(p)]
+        for pid in left:
+            os.kill(pid, signal.SIGKILL)
+        if left and not wrong:
+            wrong = f"{len(left)} engines outlived the window"
+    shutil.rmtree(at, ignore_errors=True)
+    return wrong
+
+
+def play(program, server, wanted, failures):
+    if not server.exists():
+        raise SystemExit("FAIL there is no display server: run tools/build-server")
+    for row in ROWS:
+        wrong = once(program, server, row)
+        if wrong:
+            failures.append(f"native window: {row[0]} (got {wrong.strip()!r})")
+    for name in sorted({r[0] for r in ROWS} ^ set(wanted)):
+        failures.append(f"native window: {name} (got a name that is not both a row and run)")

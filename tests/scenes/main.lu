@@ -1,0 +1,213 @@
+//! The installer's pages, printed pixel by pixel, for tools/check-rows to compare with the pictures that tools/draw-goldens drew. What
+//! stands on them is read from the engine's own words. The first word is the font's file.
+
+use flow
+use pages
+use pigment
+use review
+use std.env
+use timber.draw
+use timber.icons
+use timber.lay
+use timber.letters
+use timber.marks
+use timber.page
+use timber.theme
+
+const SAMSUNG: str = "\"disk\":\"nvme0n1\",\"model\":\"Samsung SSD 990 PRO\",\"serial\":\"S6Z1NJ0W\",\"size\":\"1.0 TB\",\"table\":\"gpt\""
+
+const BLUE: str = "\"disk\":\"sda\",\"model\":\"WD Blue\",\"serial\":\"WD-123\",\"size\":\"2.0 TB\",\"table\":\"gpt\""
+
+const STICK: str = "\"disk\":\"sdb\",\"model\":\"USB DISK\",\"serial\":\"\",\"size\":\"62.0 GB\",\"table\":\"gpt\""
+
+const LONG: str = "A name of thirty-six letters and more, as a partition table may hold it, and then all of it written out by the engine"
+
+fn line(record: str, rest: str) -> str {
+    "{{\"v\":1,\"record\":\"{record}\"{if rest == "" then "" else ","}{rest}}}\n"
+}
+
+fn part(disk: str, slot: int, size: str, system: str, name: str, fate: str) -> str {
+    line(
+        "volume",
+        "\"disk\":\"{disk}\",\"slot\":{slot},\"size\":\"{size}\",\"system\":\"{system}\",\"name\":\"{name}\",\"fate\":\"{fate}\"",
+    )
+}
+
+fn disks() -> str {
+    line("choices", "") +
+        line("disk", SAMSUNG + ",\"can\":true,\"because\":\"\"") +
+        part("nvme0n1", 1, "500.1 GB", "ext4", "Archive", "") +
+        part("nvme0n1", 2, "0.5 GB", "FAT32", "", "") +
+        line("disk", BLUE + ",\"can\":true,\"because\":\"\"") +
+        part("sda", 1, "2.0 TB", "ext4", "Photos", "") +
+        line(
+            "disk",
+            STICK +
+                ",\"can\":false,\"because\":\"a PAX live medium (the boot stick, or a copy of it)\"",
+        ) +
+        part("sdb", 1, "62.0 GB", "FAT32", "PAX", "") +
+        line("end", "\"disks\":3")
+}
+
+fn head(id: str) -> str {
+    line("review", "\"id\":\"{id.repeat(64)}\",\"profile\":\"ext3\",\"games\":false")
+}
+
+fn erased() -> str {
+    ",\"fate\":\"erased\",\"because\":\"the disk chosen\""
+}
+
+fn usual(id: str) -> str {
+    head(id) +
+        line("disk", SAMSUNG + erased()) +
+        part("nvme0n1", 1, "500.1 GB", "ext4", "Archive", "lost") +
+        part("nvme0n1", 2, "0.5 GB", "FAT32", "", "lost") +
+        line("disk", BLUE + ",\"fate\":\"kept\",\"because\":\"not the disk chosen\"") +
+        part("sda", 1, "2.0 TB", "ext4", "Photos", "kept") +
+        line("disk", STICK + ",\"fate\":\"kept\",\"because\":\"the boot stick\"") +
+        part("sdb", 1, "62.0 GB", "FAT32", "PAX", "kept") +
+        line("write", "\"entry\":1,\"phase\":\"stick-log\"") +
+        line("end", "\"writes\":1")
+}
+
+fn blank() -> str {
+    head("a") +
+        line(
+            "disk",
+            "\"disk\":\"vda\",\"model\":\"\",\"serial\":\"S6Z1NJ0W\",\"size\":\"1.0 TB\",\"table\":\"none\"" +
+                erased(),
+        ) +
+        line("end", "\"writes\":0")
+}
+
+fn many() -> str {
+    var s = head("a") + line("disk", SAMSUNG + erased())
+    for n in 1..129 {
+        s = s + part("nvme0n1", n, "0.5 GB", "ext4", if n == 2 then LONG else "p", "lost")
+    }
+    s + line("end", "\"writes\":0")
+}
+
+fn choosing(at: int) -> flow.Flow {
+    var f = flow.begin("sam")
+    flow.answered(mut f, review.read(disks()))
+    flow.pick(mut f, at)
+    f
+}
+
+fn reviewing(said: str) -> flow.Flow {
+    var f = choosing(0)
+    flow.press(mut f, "/in/buttons/next")
+    flow.answered(mut f, review.read(said))
+    f
+}
+
+fn asking() -> flow.Flow {
+    var f = reviewing(usual("a"))
+    flow.press(mut f, "/in/buttons/erase")
+    f
+}
+
+fn changed() -> flow.Flow {
+    var f = asking()
+    flow.press(mut f, "/ask/buttons/erase")
+    flow.answered(mut f, review.read(usual("b")))
+    f
+}
+
+fn hex(word: int) -> str {
+    let digits = "0123456789abcdef"
+    var s = ""
+    for i in 0..6 {
+        let d = word >> (5 - i) * 4 & 15
+        s = s + digits[d..d + 1]
+    }
+    s
+}
+
+fn show_at(
+    name: str,
+    f: flow.Flow,
+    size: str,
+    wide: int,
+    high: int,
+    scale: int,
+    dark: bool,
+    font: str,
+) -> !int {
+    // All rows are said, and the toolkit draws those in sight.
+    let (_, count) = pages.list_of(f)
+    var v = pages.describe(f, 0, count)
+    let bad = page.finish(mut v)
+    print(
+        "scene {name}-{size}-{if dark then "dark" else "light"}{if bad == "" then "" else " " + bad}",
+    )
+    let s = lay.Scale { num: scale, den: 1 }
+    var c = letters.face(s.num, s.den)?
+    let t = theme.usual()
+    let sizes = [lay.letter_size(t, s, page.BODY), lay.letter_size(t, s, page.SMALL)]
+    let why = letters.take_font(mut c, font, sizes)
+    if why != "" { print("no font: {why}") }
+    var k = draw.tools(16)?
+    var files = icons.none()
+    let style = marks.Style { theme: theme.usual(), dark: dark, scale: copy s }
+    let places = lay.arrange(v, wide, high, s, t, c)
+    var touch = marks.untouched()
+    touch.focused = pages.keyboard(f)
+    touch.ringed = true
+    var p = marks.picture()
+    marks.build(mut p, v, places, style, touch, c, mut files)
+    var b = pigment.bitmap(wide, high, pigment.BGRX)?
+    draw.paint(mut b, p, marks.changes(marks.picture(), p), mut k, mut c)
+    print("size {wide} {high}")
+    for y in 0..high {
+        region row {
+            var out = ""
+            var x: int = 0
+            while x < wide {
+                let here = pigment.pixel(b, x, y) & 0xffffff
+                var n: int = 1
+                while x + n < wide && pigment.pixel(b, x + n, y) & 0xffffff == here { n += 1 }
+                out = out +
+                    (if x == 0 then "" else " ") +
+                    (if n == 1 then "" else "{n}*") +
+                    hex(here)
+                x += n
+            }
+            print(out)
+        }
+    }
+    print("end")
+    pigment.end_bitmap(take b)
+    draw.end(take k)
+    letters.end(take c)
+    0
+}
+
+fn show(name: str, f: flow.Flow, font: str) -> !int {
+    for dark in [true, false] {
+        let _a = show_at(name, f, "800x600", 800, 600, 1, dark, font)?
+        let _b = show_at(name, f, "1280x1024", 1280, 1024, 2, dark, font)?
+    }
+    0
+}
+
+fn main() -> !int {
+    let words = env.args()
+    if words.len != 1 {
+        print("FAIL the font's file is missing")
+        return 2
+    }
+    let font = copy words[0]
+    let _1 = show("choose", choosing(-1), font)?
+    let _2 = show("choose-one", choosing(0), font)?
+    let _3 = show("choose-refused", choosing(2), font)?
+    let _4 = show("review", reviewing(usual("a")), font)?
+    let _5 = show("review-blank", reviewing(blank()), font)?
+    let _6 = show("review-many", reviewing(many()), font)?
+    let _7 = show("ask", asking(), font)?
+    let _8 = show("changed", changed(), font)?
+    let _9 = show("reading", flow.begin("sam"), font)?
+    print("DONE scenes")
+    0
+}

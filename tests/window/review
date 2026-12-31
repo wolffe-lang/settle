@@ -1,0 +1,10 @@
+{"v":1,"record":"review","id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","profile":"ext3","games":false}
+{"v":1,"record":"disk","disk":"nvme0n1","model":"Samsung SSD 990 PRO","serial":"S6Z1NJ0W","bytes":"1000204886016","size":"1.0 TB","table":"gpt","table_id":"0f3c","fate":"erased","because":"the disk chosen"}
+{"v":1,"record":"volume","disk":"nvme0n1","slot":1,"bytes":"500100000000","size":"500.1 GB","system":"ext4","name":"Archive","fate":"lost"}
+{"v":1,"record":"volume","disk":"nvme0n1","slot":2,"bytes":"536870912","size":"0.5 GB","system":"FAT32","name":"","fate":"lost"}
+{"v":1,"record":"disk","disk":"sda","model":"WD Blue","serial":"WD-123","bytes":"2000398934016","size":"2.0 TB","table":"gpt","table_id":"11aa","fate":"kept","because":"not the disk chosen"}
+{"v":1,"record":"volume","disk":"sda","slot":1,"bytes":"2000300000000","size":"2.0 TB","system":"ext4","name":"Photos","fate":"kept"}
+{"v":1,"record":"disk","disk":"sdb","model":"USB DISK","serial":"","bytes":"62008590336","size":"62.0 GB","table":"gpt","table_id":"8d73","fate":"kept","because":"the boot stick"}
+{"v":1,"record":"volume","disk":"sdb","slot":1,"bytes":"62000000000","size":"62.0 GB","system":"FAT32","name":"PAX","fate":"kept"}
+{"v":1,"record":"write","entry":1,"phase":"stick-log","disk":"sdb","what":"the install log, on the boot stick","ranges":[["1048576","62000000000"]],"size":"62.0 GB"}
+{"v":1,"record":"end","writes":1}

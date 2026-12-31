@@ -1,0 +1,20 @@
+//! pages: what stands in the window at each step, said with the toolkit.
+
+use flow
+use timber.page
+use timber.theme
+
+/// The list in the middle of the page and how many rows it has: "" and 0 if there is none.
+pub fn list_of(_f: flow.Flow) -> (str, int) {
+    ("", 0)
+}
+
+/// What gets the keyboard when the person comes to this page.
+pub fn keyboard(_f: flow.Flow) -> str {
+    ""
+}
+
+/// The window at this step, with the rows from `first` up to `end` of its list.
+pub fn describe(_f: flow.Flow, _first: int, _end: int) -> page.Page {
+    page.page(theme.SHEET)
+}
