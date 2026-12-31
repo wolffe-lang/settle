@@ -1,0 +1,121 @@
+//! engine: the installer's engine as another process. It is asked by the words behind its name and answers on its standard output,
+//! which is read to its end. Nothing here waits for it: a disk that does not answer holds up the engine, and not the window.
+
+use std.fs
+use std.poll
+use std.process
+
+// As much as is read at a time.
+const BITE: int = 65536
+
+/// The engine, and its answer as far as it has come.
+pub struct Engine {
+    program: List[str],
+    /// It has been asked, and its answer has not ended.
+    pub going: bool,
+    child: process.Child,
+    from: fs.File,
+    key: int,
+    said: List[byte],
+}
+
+/// The engine that is started by these words.
+pub fn engine(program: List[str]) -> Engine {
+    Engine {
+        program: copy program,
+        going: false,
+        child: process.Child { slot: -1 },
+        from: fs.File { fd: -1 },
+        key: -1,
+        said: List[byte](),
+    }
+}
+
+/// The engine's own words for which disks there are.
+pub fn disks() -> List[str] {
+    ["--choices"]
+}
+
+/// And for what an install on this disk would erase, keep and write.
+pub fn plan(disk: str, user: str, games: bool) -> List[str] {
+    ["--review", "--target", disk, "--user", user, "--games", if games then "yes" else "no"]
+}
+
+// The ends of processes that are waited for by nobody any more.
+fn reap() {
+    loop {
+        let one = process.poll() else |_| { break }
+        if !one.changed { break }
+    }
+}
+
+/// Whoever waits for `w` is not woken by the engine any more, and what it still says is not heard. It only reads, so it may be ended
+/// at any time.
+pub fn forget(mut e: Engine, mut w: poll.Waiter) {
+    if e.going {
+        poll.remove(mut w, e.key) else |_| {}
+        fs.close(take copy e.from) else |_| {}
+        process.kill(mut e.child) else |_| {}
+        e.going = false
+    }
+    (mut e.said).reset()
+    reap()
+}
+
+/// Ask it. An earlier question is forgotten. False if it cannot be started.
+pub fn ask(mut e: Engine, mut w: poll.Waiter, words: List[str]) -> bool {
+    forget(mut e, mut w)
+    let up = process.pipe() else |_| { return false }
+    var c = process.from_argv(e.program)
+    for x in words { process.push_arg(mut c, x) }
+    process.set_stdout(mut c, up.write)
+    var started = true
+    let child = process.start(c) else |_| {
+        started = false
+        process.Child { slot: -1 }
+    }
+    fs.close(take up.write) else |_| {}
+    var key = -1
+    if started {
+        key = poll.add_file(mut w, up.read, poll.READ) else |_| -1
+    }
+    e.child.slot = child.slot
+    if key < 0 {
+        fs.close(take up.read) else |_| {}
+        if started { process.kill(mut e.child) else |_| {} }
+        return false
+    }
+    e.from.fd = up.read.fd
+    e.key = key
+    e.going = true
+    true
+}
+
+/// Take in what has come, if this wait was for the engine. True once the answer is whole: `text` has it.
+pub fn hear(mut e: Engine, mut w: poll.Waiter, ready: List[poll.Ready]) -> bool {
+    if !e.going { return false }
+    for x in ready {
+        if x.key != e.key { continue }
+        var over = false
+        region bite {
+            let some = fs.read_chunk(mut e.from, BITE) else |_| {
+                over = true
+                List[byte]()
+            }
+            for b in some { (mut e.said).push(b) }
+        }
+        if over {
+            poll.remove(mut w, e.key) else |_| {}
+            fs.close(take copy e.from) else |_| {}
+            e.going = false
+            reap()
+        }
+        return over
+    }
+    false
+}
+
+/// All that it said, or "" if that is no text.
+pub fn text(e: Engine) -> str {
+    str_from_utf8(e.said) else |_| ""
+}
