@@ -145,3 +145,42 @@ within = "pub fn press("
 edits = [[" && f.how.state != steps.GOING", ""]]
 families = ["flow"]
 red = ["flow.install"]
+
+[[plant]]
+name = "start the install in the window's own group"
+file = "apply/apply.lu"
+within = "pub fn start("
+edits = [["process.start_session(c, 0)", "process.start(c)"]]
+families = ["window"]
+red = ["window.install.hung"]
+
+[[plant]]
+name = "give the install a pipe to the window"
+file = "apply/apply.lu"
+edits = [["fs.create_private(path + \".out\")", "hose()"], ["/// What the report has more than before.", "fn hose() -> fs.File ! {io} {\n    let p = process.pipe() else |_| { return io }\n    p.write\n}\n\n/// What the report has more than before."]]
+families = ["window"]
+red = ["window.install", "window.install.large", "window.install.closed", "window.install.hung"]
+
+[[plant]]
+name = "wait for ever for an engine that has ended"
+file = "settle.lu"
+within = "fn follow("
+edits = [["    if over { flow.over(mut f) }\n", ""]]
+families = ["window"]
+red = ["window.install.cut"]
+
+[[plant]]
+name = "leave the title and the keyboard as they were when the install ends"
+file = "settle.lu"
+within = "fn run("
+edits = [[" || f.how.state != state", ""]]
+families = ["window"]
+red = ["window.install.done", "window.install.failed", "window.install.cut"]
+
+[[plant]]
+name = "say that a person confirms when the engine does not ask for it"
+file = "review/review.lu"
+within = "fn begin("
+edits = [["text(v, \"confirm\")? == \"person\"", "text(v, \"confirm\")? != \"list\""]]
+families = ["review"]
+red = ["review.confirm"]
