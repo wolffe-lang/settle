@@ -24,51 +24,127 @@ pub struct Line {
 }
 
 /// A disk by its model and size.
-pub fn disk(_d: review.Disk) -> str {
-    ""
+pub fn disk(d: review.Disk) -> str {
+    (if d.model == "" then "Model not reported" else d.model) + " · " + d.size
+}
+
+fn serial(d: review.Disk) -> str {
+    if d.serial == "" then "Serial not reported" else "Serial {d.serial}"
+}
+
+fn partitions(n: int) -> str {
+    if n == 1 then "1 partition" else "{n} partitions"
 }
 
 /// What tells this disk from others of its model, and what is on it.
-pub fn facts(_d: review.Disk) -> str {
-    ""
+pub fn facts(d: review.Disk) -> str {
+    let holds = if d.parts.len > 0 {
+        partitions(d.parts.len)
+    } else if d.table == "none" {
+        "no partition table"
+    } else if d.table == "unreadable" {
+        "contents not readable"
+    } else {
+        "no partitions"
+    }
+    "{serial(d)} · now {d.disk} · {holds}"
 }
 
 /// What the choice of this disk means, or why it cannot be chosen.
-pub fn choice(_d: review.Disk) -> str {
-    ""
+pub fn choice(d: review.Disk) -> str {
+    if !d.chosen { return "This disk cannot be used: {d.because}." }
+    "Everything on this disk will be erased. The next page shows what is on it. Nothing is written yet."
 }
 
 /// What an install does to the contents of this disk.
-pub fn loss(_d: review.Disk) -> str {
-    ""
+pub fn loss(d: review.Disk) -> str {
+    if d.table == "unreadable" {
+        return "Its contents could not be read. Do not assume it is empty. The whole disk will be erased."
+    }
+    if d.table == "none" {
+        return "No partition table was found. That does not show the disk is empty. The whole disk will be erased."
+    }
+    if d.parts.len == 0 {
+        return "No partitions were found on it. The whole disk will be erased."
+    }
+    "Everything on it will be lost."
 }
 
 /// A partition.
-pub fn part(_p: review.Part) -> str {
-    ""
+pub fn part(p: review.Part) -> str {
+    if p.system == "not recognized" {
+        return "Partition {p.slot}: contents not recognized, {p.size}. Do not assume it is empty."
+    }
+    let name = if p.name == "" then "no name" else "\"{p.name}\""
+    "Partition {p.slot}: {name}, {p.system}, {p.size}"
+}
+
+fn kept(d: review.Disk) -> str {
+    let why = if d.because == "the boot stick" {
+        "Kept: this is the USB stick PAX started from"
+    } else {
+        "Kept: {d.because}"
+    }
+    "{serial(d)} · now {d.disk} · {why}"
 }
 
 /// The list on the review page: what is lost, and then each disk that stays. It is made once for each answer.
-pub fn lines(_a: review.Answer) -> List[Line] {
-    List[Line]()
+pub fn lines(a: review.Answer) -> List[Line] {
+    var out = List[Line]()
+    for i in 0..a.disks.len {
+        if i == 0 {
+            if a.disks[0].parts.len > 0 {
+                (mut out).push(Line { kind: HEADING, text: "What will be lost" })
+            }
+            for p in a.disks[0].parts { (mut out).push(Line { kind: LOST, text: part(p) }) }
+            continue
+        }
+        if i == 1 { (mut out).push(Line { kind: HEADING, text: "These disks stay as they are" }) }
+        (mut out).push(Line { kind: DISK, text: disk(a.disks[i]) })
+        (mut out).push(Line { kind: FACTS, text: kept(a.disks[i]) })
+        for p in a.disks[i].parts { (mut out).push(Line { kind: KEPT, text: part(p) }) }
+    }
+    out
 }
 
 /// What else the person should know before the last question, one sentence or two on a line.
-pub fn notes(_a: review.Answer, _user: str) -> List[str] {
-    List[str]()
+pub fn notes(a: review.Answer, user: str) -> List[str] {
+    var out = List[str]()
+    if a.logs { (mut out).push("The installer also saves its log on the USB stick.") }
+    if a.games { (mut out).push("The games will be installed for {user}.") }
+    if a.profile == "ext2" {
+        (mut out).push(
+            "This installs ext2, which has no journal. A power cut later can damage files.",
+        )
+    }
+    (mut out).push(
+        "A power cut during installation can leave the chosen disk unusable. Start the installation again; it cannot resume.",
+    )
+    out
 }
 
 /// The last question.
-pub fn question(_d: review.Disk) -> str {
-    ""
+pub fn question(d: review.Disk) -> str {
+    "Erase {if d.model == "" then "this disk" else d.model}, {d.size}?"
 }
 
 /// What it is about.
-pub fn stake(_d: review.Disk) -> str {
-    ""
+pub fn stake(d: review.Disk) -> str {
+    if d.table == "none" || d.table == "unreadable" {
+        return "Its partitions could not be read. The whole disk will be erased."
+    }
+    if d.parts.len == 0 { return "No partitions were found. The whole disk will be erased." }
+    if d.parts.len == 1 { return "1 partition will be erased, and everything on it." }
+    "{partitions(d.parts.len)} will be erased, and everything on them."
 }
 
 /// Why the engine makes no plan, and what the person can do.
-pub fn refusal(_code: str, _reason: str) -> str {
-    ""
+pub fn refusal(code: str, reason: str) -> str {
+    if code == "disk" { return "This disk cannot be used: {reason}. Choose another disk." }
+    if reason == "too_small" { return "This disk is too small. Choose a larger disk." }
+    if reason.starts_with("too_small_for_") {
+        return "This disk is too small for {reason[14..]}. Choose a larger disk."
+    }
+    if reason == "invalid" { return "That user name cannot be used." }
+    "This disk cannot be used: {reason}. Choose another disk."
 }

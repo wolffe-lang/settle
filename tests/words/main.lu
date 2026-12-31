@@ -39,6 +39,12 @@ fn all(a: review.Answer) -> str {
     s
 }
 
+fn notes(a: review.Answer) -> str {
+    var s = ""
+    for n in words.notes(a, "sam") { s = s + (if s == "" then "" else "|") + n }
+    s
+}
+
 fn main() -> int {
     let usual = disk("Samsung", "S6", "gpt", true, "the disk chosen", 2)
     let blank = disk("", "", "none", true, "", 0)
@@ -123,13 +129,13 @@ fn main() -> int {
         "0 These disks stay as they are|1 Stick · 1.0 TB|2 Serial not reported · now vda · Kept: this is the USB stick PAX started from|1 WD · 1.0 TB|2 Serial 2 · now vda · Kept: not the disk chosen|4 Partition 1: \"Archive\", ext4, 0.5 GB|",
     )
     let power = "A power cut during installation can leave the chosen disk unusable. Start the installation again; it cannot resume."
-    check("words.notes", words.notes(a, "sam").join("|"), power)
+    check("words.notes", notes(a), power)
     a.logs = true
     a.games = true
     a.profile = "ext2"
     check(
         "words.notes.all",
-        words.notes(a, "sam").join("|"),
+        notes(a),
         "The installer also saves its log on the USB stick.|The games will be installed for sam.|This installs ext2, which has no journal. A power cut later can damage files.|{power}",
     )
     check("words.question", words.question(usual), "Erase Samsung, 1.0 TB?")
