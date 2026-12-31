@@ -46,9 +46,9 @@ ROWS = [
     # An engine that does not answer holds nothing up.
     ("window.silent", SMALL, {"silent": None}, "wait title Install PAX\nkey tab\n" + SAVE + "key enter\nwait exit 0\n", "reading", "left", [DISKS]),
     # Whoever goes back does not wait for it, and it is stopped then. The server ends all that a window has started when the window ends,
-    # so this must be seen while the window is still there.
-    ("window.back", SMALL, {"slow": None}, CHOSEN + "key enter\n" + at("Reading the disk") + "key enter\n" + at("Choose a disk")
-     + "pause 7000\nsave it\n", "choose-one", None, [DISKS, PLAN]),
+    # so this must be seen while the window is still there. It has time to start first, or it would be stopped before it wrote anything.
+    ("window.back", SMALL, {"slow": None}, CHOSEN + "key enter\n" + at("Reading the disk") + "pause 3000\nkey enter\n"
+     + at("Choose a disk") + "pause 10000\nsave it\n", "choose-one", None, [DISKS, PLAN]),
 ]
 
 
