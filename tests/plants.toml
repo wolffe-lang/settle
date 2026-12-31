@@ -72,7 +72,7 @@ file = "engine/engine.lu"
 within = "pub fn forget("
 edits = [["        process.kill(mut e.child) else |_| {}\n", ""]]
 families = ["window"]
-red = ["window.back"]
+red = ["window.silent", "window.back"]
 
 [[plant]]
 name = "leave out what is free between two partitions"

@@ -45,8 +45,7 @@ ROWS = [
     ("window.closed", SMALL, {}, ASKED + "close\nwait exit 0\n", None, "left", [DISKS, PLAN]),
     # An engine that does not answer holds nothing up.
     ("window.silent", SMALL, {"silent": None}, "wait title Install PAX\nkey tab\n" + SAVE + "key enter\nwait exit 0\n", "reading", "left", [DISKS]),
-    # Whoever goes back does not wait for it, and it is stopped then. The server ends all that a window has started when the window ends,
-    # so this must be seen while the window is still there. It has time to start first, or it would be stopped before it wrote anything.
+    # Whoever goes back does not wait for it, and it is stopped then. It has time to start first, or it would be stopped before it wrote anything.
     ("window.back", SMALL, {"slow": None}, CHOSEN + "key enter\n" + at("Reading the disk") + "pause 3000\nkey enter\n"
      + at("Choose a disk") + "pause 10000\nsave it\n", "choose-one", None, [DISKS, PLAN]),
 ]
@@ -109,17 +108,22 @@ def once(program, server, row):
     wide, high = (int(x) for x in size.split("x"))
     many = int(scale[0])
     (at / "steps").write_text(OPEN.format(wide, high, *(int(x) - 1 for x in screen.split("x"))) + steps)
+    # A file and no pipe: whoever reads a pipe to its end also waits for every program that the window has left behind, and then finds
+    # none.
+    said = open(at / "said", "w")
     host = subprocess.Popen(
         [server, "--screen", screen, "--scale", scale, "--scenario", at / "steps", at / "server", "--", program, "--user", "sam",
          "--fonts", ROOT / ".deps/glyph/fonts", engine / "engine", engine],
         cwd=at / "home", env={"PATH": "/usr/bin:/bin", "HOME": str(at / "home"), "SHELL": "/bin/sh", "LANG": "C.UTF-8"},
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        stdout=said, stderr=subprocess.STDOUT, start_new_session=True)
+    said.close()
     try:
-        out, _ = host.communicate(timeout=120)
+        host.wait(timeout=120)
     except subprocess.TimeoutExpired:
         os.killpg(host.pid, signal.SIGKILL)
-        out, _ = host.communicate()
-        return "no end after 120 s: " + out[-600:]
+        host.wait()
+        return "no end after 120 s: " + (at / "said").read_text()[-600:]
+    out = (at / "said").read_text()
     wrong = "" if host.returncode == 0 else f"exit {host.returncode}: {out[-600:]}"
     if not wrong and says is not None and says not in out.splitlines():
         wrong = f"it printed {out[-600:]!r}"
