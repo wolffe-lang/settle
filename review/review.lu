@@ -66,6 +66,8 @@ pub struct Answer {
     /// The file system that PAX would be on.
     pub profile: str,
     pub games: bool,
+    /// No install list names the disk: only a person can confirm it.
+    pub person: bool,
     /// In a review the first is the one that will be erased.
     pub disks: List[Disk],
     /// The install log is also kept on the stick.
@@ -84,6 +86,7 @@ pub fn broken(why: str) -> Answer {
         id: "",
         profile: "",
         games: false,
+        person: false,
         disks: List[Disk](),
         logs: false,
         writes: List[Write](),
@@ -227,6 +230,8 @@ fn begin(mut r: Reader, record: str, v: json.Value) -> () ! {odd} {
         r.out.id = text(v, "id")?
         r.out.profile = text(v, "profile")?
         r.out.games = yes(v, "games")?
+        // An engine that does not say it can only go by its list, and refuses what that does not name.
+        r.out.person = json.has(v, "confirm") && text(v, "confirm")? == "person"
         if !is_id(r.out.id) { return odd }
     } else {
         return odd

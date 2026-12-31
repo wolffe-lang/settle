@@ -23,13 +23,14 @@ LICENCES = {
     "LICENSE-TRAINING-DATA": "39d16667f8215642b3e1f6b65c5169dc4ca288c5cef87b17f2c16a0be5a74da3",
 }
 USES = {
-    "settle.lu": {"engine", "flow", "pages", "review", "std.env", "std.fs", "std.poll", "timber.theme", "timber.ui"},
+    "settle.lu": {"apply", "engine", "flow", "pages", "review", "std.env", "std.fs", "std.poll", "timber.theme", "timber.ui"},
     "review": {"std.json"},
     "words": {"bar", "review", "steps"},
     "bar": {"review"},
     "flow": {"bar", "review", "steps", "words"},
     "pages": {"bar", "flow", "steps", "timber.page", "timber.theme", "words"},
     "steps": {"std.json"},
+    "apply": {"std.env", "std.fs", "std.process", "std.time"},
     "engine": {"std.fs", "std.poll", "std.process"},
 }
 

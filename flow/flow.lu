@@ -112,14 +112,33 @@ pub fn heard(mut f: Flow, more: List[byte]) {
     if f.step == INSTALL { let _new = steps.feed(mut f.how, more) }
 }
 
+/// The engine has ended, and all that it wrote about the install was heard.
+pub fn over(mut f: Flow) {
+    if f.step == INSTALL { steps.over(mut f.how) }
+}
+
+const UNSTARTED: str = "The installation could not start"
+
+/// The engine could not be told to install.
+pub fn unstarted(mut f: Flow) {
+    if f.step != AGREED { return }
+    stop(
+        mut f,
+        UNSTARTED,
+        "The installer could not be started. Nothing was written to your disks.",
+        false,
+    )
+}
+
 /// Whether the selected disk can be used.
 pub fn can_go(f: Flow) -> bool {
     f.at >= 0 && f.at < f.disks.len && f.disks[f.at].chosen
 }
 
-/// Whether there is a page to go back to. Without disks there is none, and the person can only leave.
+/// Whether there is a page to go back to. Without disks there is none, nor after an install that could not start, and the person can
+/// only leave.
 pub fn can_back(f: Flow) -> bool {
-    f.step != READING && !(f.step == STOPPED && f.title == UNREAD)
+    f.step != READING && !(f.step == STOPPED && (f.title == UNREAD || f.title == UNSTARTED))
 }
 
 fn stop(mut f: Flow, title: str, why: str, again: bool) {

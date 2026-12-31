@@ -1,0 +1,113 @@
+//! apply: an install that runs. It must go on whatever becomes of the window, so it is a session of its own, which nobody ends by ending
+//! the window; what it says goes to files and never to a pipe, which would break with the window; and nothing here can stop it. How far
+//! it is stands in the file that it writes, and is read from there.
+
+use std.env
+use std.fs
+use std.process
+use std.time
+
+// As much as is read at a time.
+const BITE: int = 65536
+
+// How long to wait before the file is looked at again, in milliseconds. Nobody is woken by a file that grows.
+const TURN: int = 200
+
+/// The install, and how much of its report was read.
+pub struct Run {
+    /// Its report. The engine makes this file.
+    pub report: str,
+    /// It was started, and its end was not yet seen.
+    pub going: bool,
+    child: process.Child,
+    from: fs.File,
+    /// The file is there and open.
+    open: bool,
+}
+
+/// None yet.
+pub fn none() -> Run {
+    Run {
+        report: "",
+        going: false,
+        child: process.Child { slot: -1 },
+        from: fs.File { fd: -1 },
+        open: false,
+    }
+}
+
+/// The engine's own words for an install on the disk that was reviewed under this id. `person` says that no install list names the disk.
+pub fn install(disk: str, user: str, games: bool, id: str, person: bool) -> List[str] {
+    var all = [
+        "--install",
+        "--target",
+        disk,
+        "--user",
+        user,
+        "--games",
+        if games then "yes" else "no",
+    ]
+    for x in ["--reviewed", id] { (mut all).push(x) }
+    if person { for x in ["--person-agreed", id] { (mut all).push(x) } }
+    all
+}
+
+/// Start it, with a report of a new name in the directory `where`. Without a file for what it says it is not started.
+pub fn start(mut r: Run, program: List[str], words: List[str], where: str) -> () ! {unstarted} {
+    let name = "install-{time.unix_ms()}-{env.pid()}"
+    let path = fs.join(where, name)
+    let nothing = fs.open("/dev/null") else |_| { return unstarted }
+    let said = fs.create_private(path + ".out") else |_| {
+        fs.close(take nothing) else |_| {}
+        return unstarted
+    }
+    var c = process.from_argv(program)
+    for x in words { process.push_arg(mut c, x) }
+    for x in ["--seed", name, "--progress", path + ".progress"] { process.push_arg(mut c, x) }
+    process.set_stdin(mut c, nothing)
+    process.set_stdout(mut c, said)
+    process.set_stderr(mut c, said)
+    var started = true
+    let child = process.start_session(c, 0) else |_| {
+        started = false
+        process.Child { slot: -1 }
+    }
+    fs.close(take nothing) else |_| {}
+    fs.close(take said) else |_| {}
+    if !started { return unstarted }
+    r.child.slot = child.slot
+    r.report = path + ".progress"
+    r.going = true
+}
+
+/// When to look again, as `poll.wait` wants it: never, if no install runs.
+pub fn next(r: Run) -> int {
+    if r.going then time.monotonic_ns() / 1000000 + TURN else -1
+}
+
+/// What the report has more than before.
+pub fn more(mut r: Run) -> List[byte] {
+    if !r.open {
+        let f = fs.open(r.report) else |_| { return List[byte]() }
+        r.from.fd = f.fd
+        r.open = true
+    }
+    var all = List[byte]()
+    loop {
+        let some = fs.read_chunk(mut r.from, BITE) else |_| { break }
+        if some.len == 0 { break }
+        for b in some { (mut all).push(b) }
+    }
+    all
+}
+
+/// Whether its process has ended. Whoever is told so reads the report once more: the last lines may have come in between.
+pub fn ended(mut r: Run) -> bool {
+    while r.going {
+        let one = process.poll() else |_| { break }
+        if !one.changed { break }
+        let over = process.is_exited(one.status) || process.is_signalled(one.status)
+        if over && one.child.slot == r.child.slot { r.going = false }
+    }
+    !r.going
+}
