@@ -1,0 +1,7 @@
+pkg {
+    name:    "wolffe/setup",
+    version: "0.0.0",
+    edition: "1",
+
+    capabilities: [env, exec, fs],
+}
