@@ -1,0 +1,47 @@
+# setup
+
+The graphical installer of [PAX](https://github.com/wolffe-lang/pax), written in
+[wolf](https://github.com/wolffe-lang/wolf-lang) with [timber](https://github.com/wolffe-lang/timber), the toolkit of its desktop.
+
+**Status: early. It installs nothing yet.** It shows the disks, what an install on one of them would erase, keep and write, and
+asks once more. After a yes it says which disk was agreed to, and ends. The page that shows an install in progress is not there yet.
+
+```sh
+setup [--user NAME] [--games] [--fonts DIRECTORY] [--light] ENGINE [WORD...]
+```
+
+`ENGINE` is PAX's text installer, `pax-install`, or whatever starts it with the rights to read the disks. Setup asks it with
+`--choices` and `--review`, which write nothing, and shows the answers. The window itself needs no rights, and opens no disk.
+
+If the person agrees, setup prints `agreed DISK ID` and ends with 0. The engine takes that id in place of a typed confirmation, and
+refuses if the disk is not as it was shown. If the person leaves, it prints `left` and ends with 0. Without a window it ends with 1,
+and with 2 if its words make no sense.
+
+## What it promises
+
+- **Nothing is chosen for the person.** No disk is selected at first, and no page opens with the keyboard on what erases.
+- **What is shown is what the engine said.** An answer that is cut short, or not in the agreed form, is not shown at all.
+- **The disk is looked at again after the yes.** If anything about it differs from the page, nothing goes on.
+- **There is no most.** A hundred thousand partitions are read, and a list scrolls.
+- **A disk that does not answer never freezes the window.** The engine is another process, and the person can leave at any time.
+- **Tests first.** A row is committed failing before the code that turns it green, and planted faults show that the rows can fail.
+
+## Working on it
+
+```sh
+python3 -I tools/fetch-toolchain     # the pinned wolf and lupin, into .wolf-bin/
+python3 -I tools/fetch-libraries     # timber and what it draws with, into .deps/
+python3 -I tools/build               # setup itself, into .work/setup/; with --static, on Linux, one that needs no libraries
+python3 -I tools/build-server        # a display server without a screen, for the rows
+python3 -I tools/check-source        # licences, formatting, what may use what
+python3 -I tools/check-rows          # every row, on every engine that can run it
+python3 -I tools/check-plants        # each planted fault turns exactly its own rows red
+python3 -I tools/draw-goldens --look DIR    # the expected pictures, to look at
+```
+
+Python 3.11 or later. [CONTRIBUTING.md](CONTRIBUTING.md) has the rules, among them which sources may be read.
+
+## Licence
+
+GPL-3.0-or-later, with the wolf Training Data Permission
+([LICENSE](LICENSE), [LICENSE-TRAINING-DATA](LICENSE-TRAINING-DATA)).
