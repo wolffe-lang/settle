@@ -1,0 +1,234 @@
+//! What the engine's answers are read as. The lines are written by hand from the engine's description of its list.
+
+use review
+
+const ID: str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+fn check(name: str, got: str, want: str) {
+    if got == want { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn told(a: review.Answer) -> str {
+    if a.kind == review.BROKEN { return "broken: {a.wrong}" }
+    if a.kind == review.REFUSED { return "refused {a.code}: {a.reason}" }
+    var s = if a.kind == review.CHOICES {
+        "choices"
+    } else {
+        "review {a.id.len} {a.profile} {a.games} {a.logs}"
+    }
+    for d in a.disks {
+        s = s + "; {d.disk}|{d.model}|{d.serial}|{d.size}|{d.table}|{d.chosen}|{d.because}"
+        for p in d.parts { s = s + " {p.slot},{p.size},{p.system},{p.name}" }
+    }
+    s
+}
+
+fn head() -> str {
+    "{{\"v\":1,\"record\":\"review\",\"id\":\"{ID}\",\"profile\":\"ext3\",\"games\":false}}\n"
+}
+
+fn disk(name: str, fate: str) -> str {
+    "{{\"v\":1,\"record\":\"disk\",\"disk\":\"{name}\",\"model\":\"WD Blue\",\"serial\":\"S-1\",\"bytes\":\"2000\",\"size\":\"2.0 TB\"," +
+        "\"table\":\"gpt\",\"table_id\":\"x\",\"fate\":\"{fate}\",\"because\":\"why\"}}\n"
+}
+
+fn volume(name: str, fate: str) -> str {
+    "{{\"v\":1,\"record\":\"volume\",\"disk\":\"{name}\",\"slot\":2,\"bytes\":\"9\",\"size\":\"0.5 GB\",\"system\":\"ext4\",\"name\":\"Photos\",\"fate\":\"{fate}\"}}\n"
+}
+
+fn write(entry: int, phase: str) -> str {
+    "{{\"v\":1,\"record\":\"write\",\"entry\":{entry},\"phase\":\"{phase}\",\"disk\":\"vda\",\"what\":\"w\",\"ranges\":[[\"0\",\"512\"]],\"size\":\"less than 0.1 GB\"}}\n"
+}
+
+fn end(writes: int) -> str {
+    "{{\"v\":1,\"record\":\"end\",\"writes\":{writes}}}\n"
+}
+
+fn open_disk(name: str, can: bool) -> str {
+    "{{\"v\":1,\"record\":\"disk\",\"disk\":\"{name}\",\"model\":\"\",\"serial\":\"\",\"bytes\":\"2000\",\"size\":\"2.0 TB\"," +
+        "\"table\":\"none\",\"table_id\":\"\",\"can\":{can},\"because\":\"why\"}}\n"
+}
+
+fn usual() -> str {
+    head() +
+        disk("vda", "erased") +
+        volume("vda", "lost") +
+        disk("sda", "kept") +
+        volume("sda", "kept") +
+        write(1, "log")
+}
+
+fn main() -> int {
+    let erased = "vda|WD Blue|S-1|2.0 TB|gpt|true|why 2,0.5 GB,ext4,Photos"
+    let kept = "sda|WD Blue|S-1|2.0 TB|gpt|false|why 2,0.5 GB,ext4,Photos"
+    check(
+        "review.usual",
+        told(review.read(usual() + end(1))),
+        "review 64 ext3 false false; {erased}; {kept}",
+    )
+    check(
+        "review.stick",
+        told(
+            review.read(
+                head() + disk("vda", "erased") + write(1, "stick-log") + write(2, "log") + end(2),
+            ),
+        ),
+        "review 64 ext3 false true; vda|WD Blue|S-1|2.0 TB|gpt|true|why",
+    )
+    // A record and a field that this program does not know are passed over.
+    let odd = "{{\"v\":1,\"record\":\"later\",\"x\":[1]}}\n"
+    let more = disk("vda", "erased").replace("\"fate\"", "\"new\":7,\"fate\"")
+    check(
+        "review.unknown",
+        told(review.read(head() + more + odd + end(0))),
+        "review 64 ext3 false false; vda|WD Blue|S-1|2.0 TB|gpt|true|why",
+    )
+    check(
+        "review.refused",
+        told(
+            review.read(
+                "{{\"v\":1,\"record\":\"refused\",\"code\":\"plan\",\"reason\":\"too_small\"}}\n",
+            ),
+        ),
+        "refused plan: too_small",
+    )
+    // A list that is cut short: without its end, in the middle of a line, or with fewer writes than it says.
+    check("review.cut.end", told(review.read(usual())), "broken: the list was cut short")
+    let whole = usual() + end(1)
+    check(
+        "review.cut.line",
+        told(review.read(whole[0..whole.len - 1])),
+        "broken: the list was cut short",
+    )
+    check(
+        "review.cut.writes",
+        told(review.read(usual() + end(2))),
+        "broken: the list was cut short",
+    )
+    check("review.cut.nothing", told(review.read("")), "broken: the engine said nothing")
+    check(
+        "review.after.end",
+        told(review.read(whole + odd)),
+        "broken: something follows the end of the list",
+    )
+    check(
+        "review.after.refused",
+        told(
+            review.read(
+                "{{\"v\":1,\"record\":\"refused\",\"code\":\"disk\",\"reason\":\"r\"}}\n" + odd,
+            ),
+        ),
+        "broken: something follows the end of the list",
+    )
+    check(
+        "review.text",
+        told(review.read("usage: pax-install\n")),
+        "broken: line 1 is not one of the list",
+    )
+    check(
+        "review.version",
+        told(review.read(whole.replace("\"v\":1", "\"v\":2"))),
+        "broken: the engine speaks another version of the list",
+    )
+    check(
+        "review.first",
+        told(review.read(disk("vda", "erased") + end(0))),
+        "broken: line 1 is not one of the list",
+    )
+    check(
+        "review.field",
+        told(
+            review.read(head() + disk("vda", "erased").replace("\"serial\"", "\"seral\"") + end(0)),
+        ),
+        "broken: line 2 is not one of the list",
+    )
+    check(
+        "review.id",
+        told(review.read(whole.replace(ID, "abc"))),
+        "broken: line 1 is not one of the list",
+    )
+    check(
+        "review.fate",
+        told(review.read(whole.replace("\"erased\"", "\"gone\""))),
+        "broken: line 2 is not one of the list",
+    )
+    // Exactly one disk is erased, and it is the first.
+    check(
+        "review.none.erased",
+        told(review.read(head() + disk("vda", "kept") + end(0))),
+        "broken: the list does not name one disk to erase, first",
+    )
+    check(
+        "review.two.erased",
+        told(review.read(head() + disk("vda", "erased") + disk("sda", "erased") + end(0))),
+        "broken: the list does not name one disk to erase, first",
+    )
+    check(
+        "review.late.erased",
+        told(review.read(head() + disk("sda", "kept") + disk("vda", "erased") + end(0))),
+        "broken: the list does not name one disk to erase, first",
+    )
+    // A partition belongs to the disk before it, and shares its fate.
+    check(
+        "review.stray.volume",
+        told(review.read(head() + disk("vda", "erased") + volume("sda", "lost") + end(0))),
+        "broken: line 3 is not one of the list",
+    )
+    check(
+        "review.other.fate",
+        told(review.read(head() + disk("vda", "erased") + volume("vda", "kept") + end(0))),
+        "broken: line 3 is not one of the list",
+    )
+    check(
+        "review.order",
+        told(review.read(head() + disk("vda", "erased") + write(2, "log") + end(1))),
+        "broken: line 3 is not one of the list",
+    )
+    // The engine writes every name as printable ASCII. One that is not could act on a terminal or turn the line around.
+    check(
+        "review.hostile",
+        told(review.read(whole.replace("WD Blue", "WD\\u202eBlue"))),
+        "broken: line 2 is not one of the list",
+    )
+    check(
+        "review.escaped",
+        told(
+            review.read(head() + disk("vda", "erased").replace("WD Blue", "Pr\\\\x1b[2J") + end(0)),
+        ),
+        "review 64 ext3 false false; vda|Pr\\x1b[2J|S-1|2.0 TB|gpt|true|why",
+    )
+    let first = "{{\"v\":1,\"record\":\"choices\"}}\n"
+    let last = "{{\"v\":1,\"record\":\"end\",\"disks\":2}}\n"
+    check(
+        "review.choices",
+        told(review.read(first + open_disk("vda", true) + open_disk("sda", false) + last)),
+        "choices; vda|||2.0 TB|none|true|why; sda|||2.0 TB|none|false|why",
+    )
+    check(
+        "review.choices.parts",
+        told(
+            review.read(
+                first +
+                    open_disk("vda", true) +
+                    volume("vda", "").replace(",\"fate\":\"\"", "") +
+                    open_disk("sda", false) +
+                    last,
+            ),
+        ),
+        "choices; vda|||2.0 TB|none|true|why 2,0.5 GB,ext4,Photos; sda|||2.0 TB|none|false|why",
+    )
+    check(
+        "review.choices.cut",
+        told(review.read(first + open_disk("vda", true) + last)),
+        "broken: the list was cut short",
+    )
+    check("review.choices.empty", told(review.read(first + last.replace("2", "0"))), "choices")
+    // There is no most: ten thousand partitions are read, and each is there.
+    var many = head() + disk("vda", "erased")
+    let one = volume("vda", "lost")
+    many = many + one.repeat(10000) + end(0)
+    let a = review.read(many)
+    check("review.many", if a.disks.len == 1 then "{a.disks[0].parts.len}" else told(a), "10000")
+    print("DONE review")
+    0
+}

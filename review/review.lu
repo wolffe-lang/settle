@@ -1,0 +1,76 @@
+//! review: what the installer's engine says about the disks, one JSON object a line, as plain values. Nothing here starts a
+//! program or knows a window. What does not have the agreed form is refused whole: a list that is cut short must not be shown.
+
+/// The answer could not be read; `wrong` says why.
+pub const BROKEN: int = 0
+
+/// The disks that there are, and which can be chosen.
+pub const CHOICES: int = 1
+
+/// What an install would erase, keep and write.
+pub const REVIEW: int = 2
+
+/// The disk cannot be used, or no plan can be made; `code` and `reason` say why.
+pub const REFUSED: int = 3
+
+/// A partition of a disk.
+pub struct Part {
+    pub slot: int,
+    pub size: str,
+    /// What was recognized on it, or "not recognized".
+    pub system: str,
+    /// Its label, or "".
+    pub name: str,
+}
+
+/// A disk.
+pub struct Disk {
+    /// The kernel's name for it today.
+    pub disk: str,
+    pub model: str,
+    pub serial: str,
+    pub size: str,
+    /// "gpt", "mbr", "none" or "unreadable".
+    pub table: str,
+    /// It can be chosen, in an answer of CHOICES; it will be erased, in one of REVIEW.
+    pub chosen: bool,
+    pub because: str,
+    pub parts: List[Part],
+}
+
+/// All that was said.
+pub struct Answer {
+    pub kind: int,
+    pub wrong: str,
+    pub code: str,
+    pub reason: str,
+    /// The name of what was reviewed: the same disk with the same contents has the same one.
+    pub id: str,
+    /// The file system that PAX would be on.
+    pub profile: str,
+    pub games: bool,
+    /// In a review the first is the one that will be erased.
+    pub disks: List[Disk],
+    /// The install log is also kept on the stick.
+    pub logs: bool,
+}
+
+/// An answer that could not be read, and why.
+pub fn broken(why: str) -> Answer {
+    Answer {
+        kind: BROKEN,
+        wrong: why,
+        code: "",
+        reason: "",
+        id: "",
+        profile: "",
+        games: false,
+        disks: List[Disk](),
+        logs: false,
+    }
+}
+
+/// Read a whole answer.
+pub fn read(_text: str) -> Answer {
+    broken("not written yet")
+}
