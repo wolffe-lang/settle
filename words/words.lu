@@ -1,0 +1,74 @@
+//! words: every sentence of the installer's pages, made from what the engine said. Nothing here decides anything.
+
+use review
+
+/// A line that says what the lines after it are.
+pub const HEADING: int = 0
+
+/// The name and size of a disk that stays as it is.
+pub const DISK: int = 1
+
+/// More about that disk.
+pub const FACTS: int = 2
+
+/// A partition that will be lost.
+pub const LOST: int = 3
+
+/// A partition that stays.
+pub const KEPT: int = 4
+
+/// One line of the list on the review page.
+pub struct Line {
+    pub kind: int,
+    pub text: str,
+}
+
+/// A disk by its model and size.
+pub fn disk(_d: review.Disk) -> str {
+    ""
+}
+
+/// What tells this disk from others of its model, and what is on it.
+pub fn facts(_d: review.Disk) -> str {
+    ""
+}
+
+/// What the choice of this disk means, or why it cannot be chosen.
+pub fn choice(_d: review.Disk) -> str {
+    ""
+}
+
+/// What an install does to the contents of this disk.
+pub fn loss(_d: review.Disk) -> str {
+    ""
+}
+
+/// A partition.
+pub fn part(_p: review.Part) -> str {
+    ""
+}
+
+/// The list on the review page: what is lost, and then each disk that stays. It is made once for each answer.
+pub fn lines(_a: review.Answer) -> List[Line] {
+    List[Line]()
+}
+
+/// What else the person should know before the last question, one sentence or two on a line.
+pub fn notes(_a: review.Answer, _user: str) -> List[str] {
+    List[str]()
+}
+
+/// The last question.
+pub fn question(_d: review.Disk) -> str {
+    ""
+}
+
+/// What it is about.
+pub fn stake(_d: review.Disk) -> str {
+    ""
+}
+
+/// Why the engine makes no plan, and what the person can do.
+pub fn refusal(_code: str, _reason: str) -> str {
+    ""
+}

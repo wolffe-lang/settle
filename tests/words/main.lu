@@ -1,0 +1,181 @@
+//! The sentences of the pages, one row for each case that the page's design lists.
+
+use review
+use words
+
+fn check(name: str, got: str, want: str) {
+    if got == want { print("PASS {name}") } else { print("FAIL {name} (got {got})") }
+}
+
+fn disk(
+    model: str,
+    serial: str,
+    table: str,
+    chosen: bool,
+    because: str,
+    parts: int,
+) -> review.Disk {
+    var d = review.Disk {
+        disk: "vda",
+        model: model,
+        serial: serial,
+        size: "1.0 TB",
+        table: table,
+        chosen: chosen,
+        because: because,
+        parts: List[review.Part](),
+    }
+    for i in 0..parts { (mut d.parts).push(part(i + 1, "Archive", "ext4")) }
+    d
+}
+
+fn part(slot: int, name: str, system: str) -> review.Part {
+    review.Part { slot: slot, size: "0.5 GB", system: system, name: name }
+}
+
+fn all(a: review.Answer) -> str {
+    var s = ""
+    for l in words.lines(a) { s = s + "{l.kind} {l.text}|" }
+    s
+}
+
+fn main() -> int {
+    let usual = disk("Samsung", "S6", "gpt", true, "the disk chosen", 2)
+    let blank = disk("", "", "none", true, "", 0)
+    let strange = disk("X", "1", "unreadable", true, "", 0)
+    let empty = disk("X", "1", "gpt", true, "", 0)
+    check("words.disk", words.disk(usual), "Samsung · 1.0 TB")
+    check("words.disk.unnamed", words.disk(blank), "Model not reported · 1.0 TB")
+    check("words.facts", words.facts(usual), "Serial S6 · now vda · 2 partitions")
+    check(
+        "words.facts.one",
+        words.facts(disk("X", "1", "mbr", true, "", 1)),
+        "Serial 1 · now vda · 1 partition",
+    )
+    check(
+        "words.facts.blank",
+        words.facts(blank),
+        "Serial not reported · now vda · no partition table",
+    )
+    check("words.facts.strange", words.facts(strange), "Serial 1 · now vda · contents not readable")
+    check("words.facts.empty", words.facts(empty), "Serial 1 · now vda · no partitions")
+    check(
+        "words.choice",
+        words.choice(usual),
+        "Everything on this disk will be erased. The next page shows what is on it. Nothing is written yet.",
+    )
+    check(
+        "words.choice.not",
+        words.choice(disk("X", "1", "gpt", false, "mounted", 0)),
+        "This disk cannot be used: mounted.",
+    )
+    check("words.loss", words.loss(usual), "Everything on it will be lost.")
+    check(
+        "words.loss.empty",
+        words.loss(empty),
+        "No partitions were found on it. The whole disk will be erased.",
+    )
+    check(
+        "words.loss.blank",
+        words.loss(blank),
+        "No partition table was found. That does not show the disk is empty. The whole disk will be erased.",
+    )
+    check(
+        "words.loss.strange",
+        words.loss(strange),
+        "Its contents could not be read. Do not assume it is empty. The whole disk will be erased.",
+    )
+    check(
+        "words.part",
+        words.part(part(1, "Archive", "ext4")),
+        "Partition 1: \"Archive\", ext4, 0.5 GB",
+    )
+    check(
+        "words.part.unnamed",
+        words.part(part(2, "", "FAT32")),
+        "Partition 2: no name, FAT32, 0.5 GB",
+    )
+    check(
+        "words.part.unknown",
+        words.part(part(3, "", "not recognized")),
+        "Partition 3: contents not recognized, 0.5 GB. Do not assume it is empty.",
+    )
+    check(
+        "words.part.hostile",
+        words.part(part(4, "Pr\\x1b[2J\\xff", "ext2")),
+        "Partition 4: \"Pr\\x1b[2J\\xff\", ext2, 0.5 GB",
+    )
+    var a = review.broken("")
+    a.kind = review.REVIEW
+    a.profile = "ext3"
+    (mut a.disks).push(copy usual)
+    check(
+        "words.lines.alone",
+        all(a),
+        "0 What will be lost|3 Partition 1: \"Archive\", ext4, 0.5 GB|3 Partition 2: \"Archive\", ext4, 0.5 GB|",
+    )
+    (mut a.disks).push(disk("Stick", "", "gpt", false, "the boot stick", 0))
+    (mut a.disks).push(disk("WD", "2", "gpt", false, "not the disk chosen", 1))
+    a.disks[0] = copy empty
+    check(
+        "words.lines.kept",
+        all(a),
+        "0 These disks stay as they are|1 Stick · 1.0 TB|2 Serial not reported · now vda · Kept: this is the USB stick PAX started from|1 WD · 1.0 TB|2 Serial 2 · now vda · Kept: not the disk chosen|4 Partition 1: \"Archive\", ext4, 0.5 GB|",
+    )
+    let power = "A power cut during installation can leave the chosen disk unusable. Start the installation again; it cannot resume."
+    check("words.notes", words.notes(a, "sam").join("|"), power)
+    a.logs = true
+    a.games = true
+    a.profile = "ext2"
+    check(
+        "words.notes.all",
+        words.notes(a, "sam").join("|"),
+        "The installer also saves its log on the USB stick.|The games will be installed for sam.|This installs ext2, which has no journal. A power cut later can damage files.|{power}",
+    )
+    check("words.question", words.question(usual), "Erase Samsung, 1.0 TB?")
+    check("words.question.unnamed", words.question(blank), "Erase this disk, 1.0 TB?")
+    check("words.stake", words.stake(usual), "2 partitions will be erased, and everything on them.")
+    check(
+        "words.stake.one",
+        words.stake(disk("X", "1", "gpt", true, "", 1)),
+        "1 partition will be erased, and everything on it.",
+    )
+    check(
+        "words.stake.empty",
+        words.stake(empty),
+        "No partitions were found. The whole disk will be erased.",
+    )
+    check(
+        "words.stake.blank",
+        words.stake(blank),
+        "Its partitions could not be read. The whole disk will be erased.",
+    )
+    check(
+        "words.stake.strange",
+        words.stake(strange),
+        "Its partitions could not be read. The whole disk will be erased.",
+    )
+    check(
+        "words.refusal",
+        words.refusal("disk", "mounted"),
+        "This disk cannot be used: mounted. Choose another disk.",
+    )
+    check(
+        "words.refusal.small",
+        words.refusal("plan", "too_small"),
+        "This disk is too small. Choose a larger disk.",
+    )
+    check(
+        "words.refusal.system",
+        words.refusal("plan", "too_small_for_ext3"),
+        "This disk is too small for ext3. Choose a larger disk.",
+    )
+    check("words.refusal.name", words.refusal("plan", "invalid"), "That user name cannot be used.")
+    check(
+        "words.refusal.other",
+        words.refusal("plan", "denied"),
+        "This disk cannot be used: denied. Choose another disk.",
+    )
+    print("DONE words")
+    0
+}
