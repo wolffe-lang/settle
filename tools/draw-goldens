@@ -1,0 +1,289 @@
+#!/usr/bin/env python3
+"""Draw the pictures that the installer's pages must be, without the toolkit and without the installer.
+
+    python3 -I tools/draw-goldens [--only WORDS]
+    python3 -I tools/draw-goldens --check
+    python3 -I tools/draw-goldens --look DIR     as PNG files, for a person to look at
+
+What stands where is said here by hand, in points, with the numbers of the design: 20 at the edge, 8 between two things, rows of 48 and
+24. How a corner covers a pixel, how one colour lies on another, and how letters are drawn, cut and broken into lines comes from the
+second drawers of the toolkit and of its font library, which share no code with either. Writes tests/scenes/goldens/NAME.px.xz.
+"""
+import importlib.machinery
+import importlib.util
+import lzma
+import shutil
+import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "tests/scenes/goldens"
+INTER = ROOT / ".deps/glyph/fonts/inter/Inter-Regular.ttf"
+
+
+def drawer():
+    """The toolkit's own second drawer. It looks for the libraries under the toolkit, where they are not here."""
+    home = ROOT / ".work" / "drawer"
+    shutil.rmtree(home, ignore_errors=True)
+    (home / "tools").mkdir(parents=True)
+    (home / ".deps").mkdir()
+    shutil.copy(ROOT / ".deps/timber/tools/draw-goldens", home / "tools/draw-goldens")
+    (home / "theme").symlink_to(ROOT / ".deps/timber/theme")
+    for name in ("pigment", "glyph"):
+        (home / ".deps" / name).symlink_to(ROOT / ".deps" / name)
+    loader = importlib.machinery.SourceFileLoader("seconddrawer", str(home / "tools/draw-goldens"))
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader("seconddrawer", loader))
+    loader.exec_module(module)
+    return module
+
+
+D = drawer()
+
+
+class Sheet:
+    """A window of w by h points at a whole scale. Shapes and texts are drawn in the order in which they are said."""
+
+    def __init__(self, w, h, scale, mode):
+        self.w, self.h, self.s, self.colours = w, h, scale, D.roles(mode)
+        font = D.reader.Font(INTER.read_bytes())
+        self.pens = {}
+        for name, points in (("body", 13), ("small", 11)):
+            self.pens[name] = D.pictures.Pictures(D.lines.Face(font, points * 64 * scale))
+            self.pens[name].name = name
+        self.canvas = D.pictures.Canvas(w * scale, h * scale, "BGRX", (255, 0, 0, 0), D.pictures.Shelf())
+        self.waiting = []
+
+    def shape(self, step):
+        self.waiting.append(step)
+
+    def settle(self):
+        """Draws the shapes said so far. The toolkit's drawer keeps no fourth number for a pixel, so it comes off and on again."""
+        if self.waiting:
+            under = [[p[1:] for p in line] for line in self.canvas.px]
+            made = D.picture({"size": [self.canvas.w, self.canvas.h], "draw": self.waiting}, self.colours, 1, {}, under)
+            self.canvas.px = [[(255, *p) for p in line] for line in made]
+            self.waiting = []
+
+    # Everything from here on is in pixels, since a line of letters has no whole number of points.
+    def round(self, x, y, w, h, role, radius=6):
+        self.shape(f"round {x} {y} {w} {h} {radius * self.s} {role}")
+
+    def ring(self, x, y, w, h, outside=True):
+        t = 2 * self.s
+        if outside:
+            self.shape(f"frame {x - t} {y - t} {w + 2 * t} {h + 2 * t} {6 * self.s + t} {t} ring")
+        else:
+            self.shape(f"frame {x} {y} {w} {h} {6 * self.s} {t} ring")
+
+    def high(self, size):
+        return self.pens[size].face.height()
+
+    def write(self, x, y, text, size, role, clip=None):
+        self.settle()
+        pen = self.pens[size]
+        self.canvas.clip = clip or (0, 0, self.canvas.w, self.canvas.h)
+        self.canvas.text(pen, x, y + pen.face.ascent(), text, (255, *self.colours[role][:3]))
+
+    def broken(self, w, text, size):
+        """The lines that a text has in this width."""
+        return [text.encode()[a:b].decode() for a, b, _, _ in self.pens[size].face.lines(text, w, 0)]
+
+    def told(self, x, y, w, text, size, role):
+        """A text of as many lines as it needs. Answers where it ends."""
+        for line in self.broken(w, text, size):
+            self.write(x, y, line, size, role)
+            y += self.high(size)
+        return y
+
+    def button(self, x, y, text, ground, role, right=False, ring=False):
+        """x is its left side, or its right one."""
+        wide = self.pens["body"].face.width(text) + 24 * self.s
+        x = x - wide if right else x
+        self.round(x, y, wide, 28 * self.s, ground)
+        self.write(x + 12 * self.s, y + (28 * self.s - self.high("body")) // 2, text, "body", role)
+        if ring:
+            self.ring(x, y, wide, 28 * self.s)
+
+
+EDGE, GAP = 20, 8
+DISKS = [("Samsung SSD 990 PRO · 1.0 TB", "Serial S6Z1NJ0W · now nvme0n1 · 2 partitions", True),
+         ("WD Blue · 2.0 TB", "Serial WD-123 · now sda · 1 partition", True),
+         ("USB DISK · 62.0 GB", "Serial not reported · now sdb · 1 partition", False)]
+POWER = ("A power cut during installation can leave the chosen disk unusable. Start the installation again; it cannot resume.")
+LOG = "The installer also saves its log on the USB stick."
+
+
+def begin(sheet, head, role="text"):
+    s = sheet.s
+    sheet.shape(f"flat 0 0 {sheet.w * s} {sheet.h * s} sheet")
+    return sheet.told(EDGE * s, EDGE * s, (sheet.w - 2 * EDGE) * s, head, "body", role)
+
+
+def frame_of(sheet):
+    """Left, width and right of what is inside the edges, and the top of the buttons."""
+    s = sheet.s
+    return EDGE * s, (sheet.w - 2 * EDGE) * s, (sheet.w - EDGE) * s, (sheet.h - EDGE - 28) * s
+
+
+def rows(sheet, top, foot, high, count):
+    """The ground of a list, and its scroll bar if not all is in sight. Answers how wide a row is."""
+    s = sheet.s
+    x, w, right, _ = frame_of(sheet)
+    sheet.round(x, top, w, foot - top, "strip")
+    track, total = foot - top, count * high * s
+    if total <= track:
+        return w
+    length = min(max(track * track // total, 28 * s), track)
+    sheet.round(right - 8 * s + s, top + s, 6 * s, length - 2 * s, "off", 3)
+    return w - 8 * s
+
+
+def choose(sheet, at, below):
+    s = sheet.s
+    x, w, right, buttons = frame_of(sheet)
+    top = begin(sheet, "Choose a disk for PAX") + GAP * s
+    foot = buttons - GAP * s - len(sheet.broken(w, below, "body")) * sheet.high("body") - GAP * s
+    wide = rows(sheet, top, foot, 48, len(DISKS))
+    if at < 0:
+        sheet.ring(x, top, wide, foot - top, outside=False)
+    for i, (name, facts, can) in enumerate(DISKS):
+        y = top + i * 48 * s
+        if i == at:
+            sheet.round(x, y, wide, 48 * s, "fill")
+        both = sheet.high("body") + 2 * s + sheet.high("small")
+        y += (48 * s - both) // 2
+        sheet.write(x + 12 * s, y, name, "body", "on_fill" if i == at else "text" if can else "quiet")
+        sheet.write(x + 12 * s, y + sheet.high("body") + 2 * s, facts, "small", "on_fill" if i == at else "quiet")
+    sheet.told(x, foot + GAP * s, w, below, "body", "quiet")
+    sheet.button(x, buttons, "Quit", "control", "text")
+    can = at >= 0 and DISKS[at][2]
+    sheet.button(right, buttons, "Continue", "fill" if can else "control", "on_fill" if can else "off", right=True)
+
+
+def plan(sheet, disk, facts, loss, lines, notes, ring=True):
+    """`lines` are pairs of a kind and a text: h for a heading, d for a disk, f for its facts, l for what is lost, k for what stays."""
+    s = sheet.s
+    x, w, right, buttons = frame_of(sheet)
+    y = begin(sheet, "Check what will be erased") + GAP * s
+    y = sheet.told(x, y, w, "This disk will be erased", "body", "danger") + GAP * s
+    inner = w - 24 * s
+    high = 24 * s + sheet.high("body") + 4 * s + sheet.high("small") + 4 * s + len(sheet.broken(inner, loss, "body")) * sheet.high("body")
+    sheet.round(x, y, w, high, "strip")
+    at = sheet.told(x + 12 * s, y + 12 * s, inner, disk, "body", "text") + 4 * s
+    at = sheet.told(x + 12 * s, at, inner, facts, "small", "quiet") + 4 * s
+    sheet.told(x + 12 * s, at, inner, loss, "body", "text")
+    top = y + high + GAP * s
+    foot = buttons
+    for note in reversed(notes):
+        foot -= GAP * s + len(sheet.broken(w, note, "small")) * sheet.high("small")
+        sheet.told(x, foot, w, note, "small", "quiet")
+    foot -= GAP * s
+    wide = rows(sheet, top, foot, 24, len(lines))
+    for i, (kind, text) in enumerate(lines):
+        y = top + i * 24 * s
+        if y >= foot:
+            break
+        size, role = ("small" if kind in "fk" else "body"), ("quiet" if kind in "fk" else "text")
+        left = (12 if kind == "h" else 24) * s
+        text = sheet.pens[size].face.shorten(text, wide - left - 12 * s, True)
+        sheet.write(x + left, y + (24 * s - sheet.high(size)) // 2, text, size, role, (0, top, sheet.w * s, foot))
+    sheet.button(x, buttons, "Back", "control", "text", ring=ring)
+    sheet.button(right, buttons, "Erase this disk and install PAX", "danger", "on_danger", right=True)
+
+
+USUAL = ("Samsung SSD 990 PRO · 1.0 TB", "Serial S6Z1NJ0W · now nvme0n1 · 2 partitions", "Everything on it will be lost.",
+         [("h", "What will be lost"), ("l", 'Partition 1: "Archive", ext4, 500.1 GB'), ("l", "Partition 2: no name, FAT32, 0.5 GB"),
+          ("h", "These disks stay as they are"), ("d", "WD Blue · 2.0 TB"),
+          ("f", "Serial WD-123 · now sda · Kept: not the disk chosen"), ("k", 'Partition 1: "Photos", ext4, 2.0 TB'),
+          ("d", "USB DISK · 62.0 GB"), ("f", "Serial not reported · now sdb · Kept: this is the USB stick PAX started from"),
+          ("k", 'Partition 1: "PAX", FAT32, 62.0 GB')], [LOG, POWER])
+BLANK = ("Model not reported · 1.0 TB", "Serial S6Z1NJ0W · now vda · no partition table",
+         "No partition table was found. That does not show the disk is empty. The whole disk will be erased.", [], [POWER])
+LONG = "A name of thirty-six letters and more, as a partition table may hold it, and then all of it written out by the engine"
+MANY = ("Samsung SSD 990 PRO · 1.0 TB", "Serial S6Z1NJ0W · now nvme0n1 · 128 partitions", "Everything on it will be lost.",
+        [("h", "What will be lost")] + [("l", f'Partition {n}: "{LONG if n == 2 else "p"}", ext4, 0.5 GB') for n in range(1, 129)], [POWER])
+
+
+def ask(sheet):
+    s = sheet.s
+    plan(sheet, *USUAL, ring=False)
+    sheet.shape(f"flat 0 0 {sheet.w * s} {sheet.h * s} dim")
+    body, wide = sheet.high("body"), 420 * s
+    texts = ("Erase Samsung SSD 990 PRO, 1.0 TB?", "2 partitions will be erased, and everything on them.")
+    high = 24 * s + 2 * body + 28 * s + 2 * GAP * s
+    x, y = (sheet.w * s - wide) // 2, (sheet.h * s - high) // 2
+    sheet.round(x, y, wide, high, "menu")
+    at = y + 12 * s
+    for text in texts:
+        at = sheet.told(x + 12 * s, at, wide - 24 * s, text, "body", "text") + GAP * s
+    sheet.button(x + 12 * s, at, "Go back", "control", "text", ring=True)
+    sheet.button(x + wide - 12 * s, at, "Erase and install", "danger", "on_danger", right=True)
+
+
+def message(sheet, head, why, left, right_=""):
+    s = sheet.s
+    x, w, right, buttons = frame_of(sheet)
+    y = begin(sheet, head) + GAP * s
+    sheet.told(x, y, w, why, "body", "quiet")
+    sheet.button(x, buttons, left, "control", "text", ring=not right_)
+    if right_:
+        sheet.button(right, buttons, right_, "fill", "on_fill", right=True, ring=True)
+
+
+SCENES = {
+    "choose": lambda v: choose(v, -1, "Choose the disk that PAX will have. Everything on it will be erased."),
+    "choose-one": lambda v: choose(v, 0, "Everything on this disk will be erased. The next page shows what is on it. Nothing is written yet."),
+    "choose-refused": lambda v: choose(v, 2, "This disk cannot be used: a PAX live medium (the boot stick, or a copy of it)."),
+    "review": lambda v: plan(v, *USUAL),
+    "review-blank": lambda v: plan(v, *BLANK),
+    "review-many": lambda v: plan(v, *MANY),
+    "ask": ask,
+    "changed": lambda v: message(v, "This disk has changed", "This disk has changed since you checked it. Nothing was written to your disks. "
+                                 "Check it again.", "Back", "Check again"),
+    "reading": lambda v: message(v, "Reading the disks", "This writes nothing to your disks.", "Quit"),
+}
+# 800 by 600 pixels at one pixel a point, and 1280 by 1024 at two.
+SIZES = {"800x600": (800, 600, 1), "1280x1024": (640, 512, 2)}
+
+
+def main():
+    words = sys.argv[1:]
+    only = words[1] if words[:1] == ["--only"] else ""
+    look = Path(words[1]) if words[:1] == ["--look"] else None
+    if look:
+        look.mkdir(parents=True, exist_ok=True)
+    OUT.mkdir(exist_ok=True)
+    bad = 0
+    names = set()
+    for scene, draw in SCENES.items():
+        for size, (w, h, scale) in SIZES.items():
+            for mode in ("dark", "light"):
+                name = f"{scene}-{size}-{mode}"
+                names.add(f"{name}.px.xz")
+                if only not in name:
+                    continue
+                sheet = Sheet(w, h, scale, mode)
+                draw(sheet)
+                sheet.settle()
+                px = [[p[1:] for p in line] for line in sheet.canvas.px]
+                path = OUT / f"{name}.px.xz"
+                if look:
+                    (look / f"{name}.png").write_bytes(D.png(px, 1))
+                elif words == ["--check"]:
+                    if not path.exists() or lzma.decompress(path.read_bytes()).decode() != D.text_of(px):
+                        print(f"FAIL {path.relative_to(ROOT)} is not what tools/draw-goldens draws")
+                        bad += 1
+                else:
+                    path.write_bytes(lzma.compress(D.text_of(px).encode()))
+    if not look and not only:
+        for path in OUT.iterdir():
+            if path.name not in names:
+                print(f"FAIL {path.relative_to(ROOT)} is no picture of ours")
+                bad += 1
+    print(f"RED goldens: {bad}" if bad else f"GREEN goldens: {len(names)} pictures")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
