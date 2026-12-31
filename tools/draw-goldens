@@ -41,6 +41,25 @@ def drawer():
 D = drawer()
 
 
+def shared(room, weights, least):
+    """How wide things are that share a room by weight, none less than `least`: who would get less gets that, the others share what is
+    then left, and what a division leaves over goes to the first of them, a pixel each."""
+    wide = [None] * len(weights)
+    while True:
+        left = sum(w for w, x in zip(weights, wide) if x is None)
+        free = max(room - sum(x for x in wide if x is not None), 0)
+        short = next((i for i, x in enumerate(wide) if x is None and free * weights[i] // left < least), None)
+        if short is None:
+            break
+        wide[short] = least
+    rest = free - sum(free * w // left for w, x in zip(weights, wide) if x is None)
+    for i, w in enumerate(weights):
+        if wide[i] is None:
+            wide[i] = free * w // left + (1 if rest > 0 else 0)
+            rest -= 1
+    return wide
+
+
 class Sheet:
     """A window of w by h points at a whole scale. Shapes and texts are drawn in the order in which they are said."""
 
@@ -161,18 +180,59 @@ def choose(sheet, at, below):
     sheet.button(right, buttons, "Continue", "fill" if can else "control", "on_fill" if can else "off", right=True)
 
 
-def plan(sheet, disk, facts, loss, lines, notes, ring=True):
-    """`lines` are pairs of a kind and a text: h for a heading, d for a disk, f for its facts, l for what is lost, k for what stays."""
+# The colors of what becomes of a piece: its ground, and what is written on it.
+FATES = {"lost": ("danger", "on_danger", "Erased"), "new": ("fill", "on_fill", "New"), "kept": ("fill_idle", "text", "Stays"),
+         "free": ("control", "quiet", "Free")}
+
+
+def strip(sheet, x, y, w, label, pieces):
+    """A disk 36 points high, a point between two pieces. `pieces` are a fate, bytes, a name and a size; a tenth of the disk has room
+    for the last two."""
+    s, small = sheet.s, sheet.high("small")
+    sheet.write(x, y + (36 * s - small) // 2, label, "small", "quiet")
+    x, w = x + 40 * s, w - 40 * s
+    whole = sum(p[1] for p in pieces)
+    unit = whole // 1000000 + 1
+    for wide, (fate, size, *texts) in zip(shared(w - s * (len(pieces) - 1), [max(1, p[1] // unit) for p in pieces], 2 * s), pieces):
+        ground, ink, _ = FATES[fate]
+        sheet.round(x, y, wide, 36 * s, ground, 0 if len(pieces) > 60 else 3)
+        if texts[0] and size >= whole // 10:
+            for n, text in enumerate(t for t in texts if t):
+                text = sheet.pens["small"].face.shorten(text, wide - 8 * s, False)
+                sheet.write(x + 4 * s, y + 4 * s + n * small, text, "small", ink)
+        x += wide + s
+    return y + 36 * s
+
+
+def legend(sheet, x, y, fates, note):
+    s = sheet.s
+    x += 34 * s + 6 * s
+    small = sheet.high("small")
+    for fate in ("lost", "new", "kept", "free"):
+        if fate in fates:
+            sheet.round(x, y + (small - 10 * s) // 2, 10 * s, 10 * s, FATES[fate][0], 2)
+            sheet.write(x + 16 * s, y, FATES[fate][2], "small", "quiet")
+            x += 16 * s + sheet.pens["small"].face.width(FATES[fate][2]) + 6 * s + 6 * s + 6 * s
+    if note:
+        sheet.write(x, y, "Small partitions are joined here. The list names each.", "small", "quiet")
+
+
+def plan(sheet, disk, facts, loss, now, after, lines, notes, ring=True, joined=False):
+    """`now` and `after` are the pieces of the disk. `lines` are pairs of a kind and a text: h for a heading, d for a disk, f for its facts, l for what is lost, k for what stays."""
     s = sheet.s
     x, w, right, buttons = frame_of(sheet)
     y = begin(sheet, "Check what will be erased") + GAP * s
     y = sheet.told(x, y, w, "This disk will be erased", "body", "danger") + GAP * s
     inner = w - 24 * s
     high = 24 * s + sheet.high("body") + 4 * s + sheet.high("small") + 4 * s + len(sheet.broken(inner, loss, "body")) * sheet.high("body")
+    high += 2 * (4 + 36) * s + 4 * s + sheet.high("small")
     sheet.round(x, y, w, high, "strip")
     at = sheet.told(x + 12 * s, y + 12 * s, inner, disk, "body", "text") + 4 * s
     at = sheet.told(x + 12 * s, at, inner, facts, "small", "quiet") + 4 * s
-    sheet.told(x + 12 * s, at, inner, loss, "body", "text")
+    at = sheet.told(x + 12 * s, at, inner, loss, "body", "text") + 4 * s
+    at = strip(sheet, x + 12 * s, at, inner, "Now", now) + 4 * s
+    at = strip(sheet, x + 12 * s, at, inner, "After", after) + 4 * s
+    legend(sheet, x + 12 * s, at, {p[0] for p in now + after}, joined)
     top = y + high + GAP * s
     foot = buttons
     for note in reversed(notes):
@@ -192,17 +252,34 @@ def plan(sheet, disk, facts, loss, lines, notes, ring=True):
     sheet.button(right, buttons, "Erase this disk and install PAX", "danger", "on_danger", right=True)
 
 
+GB = 10 ** 9
+# An EFI partition from the second mebibyte on, 64 mebibytes long, and the system after it.
+AFTER = [("new", 2097152, "Boot", ""), ("new", 67108864, "EFI", "less than 0.1 GB"), ("new", 1000 * GB - 69206016, "PAX", "999.9 GB")]
 USUAL = ("Samsung SSD 990 PRO · 1.0 TB", "Serial S6Z1NJ0W · now nvme0n1 · 2 partitions", "Everything on it will be lost.",
-         [("h", "What will be lost"), ("l", 'Partition 1: "Archive", ext4, 500.1 GB'), ("l", "Partition 2: no name, FAT32, 0.5 GB"),
+         [("lost", 500 * GB, "Archive", "500.0 GB"), ("lost", 100 * GB, "Partition 2", "100.0 GB"), ("free", 400 * GB, "Free", "")], AFTER,
+         [("h", "What will be lost"), ("l", 'Partition 1: "Archive", ext4, 500.0 GB'), ("l", "Partition 2: no name, FAT32, 100.0 GB"),
           ("h", "These disks stay as they are"), ("d", "WD Blue · 2.0 TB"),
           ("f", "Serial WD-123 · now sda · Kept: not the disk chosen"), ("k", 'Partition 1: "Photos", ext4, 2.0 TB'),
           ("d", "USB DISK · 62.0 GB"), ("f", "Serial not reported · now sdb · Kept: this is the USB stick PAX started from"),
           ("k", 'Partition 1: "PAX", FAT32, 62.0 GB')], [LOG, POWER])
 BLANK = ("Model not reported · 1.0 TB", "Serial S6Z1NJ0W · now vda · no partition table",
-         "No partition table was found. That does not show the disk is empty. The whole disk will be erased.", [], [POWER])
+         "No partition table was found. That does not show the disk is empty. The whole disk will be erased.",
+         [("lost", 1000 * GB, "Contents not known", "1.0 TB")], AFTER, [], [POWER])
 LONG = "A name of thirty-six letters and more, as a partition table may hold it, and then all of it written out by the engine"
-MANY = ("Samsung SSD 990 PRO · 1.0 TB", "Serial S6Z1NJ0W · now nvme0n1 · 128 partitions", "Everything on it will be lost.",
-        [("h", "What will be lost")] + [("l", f'Partition {n}: "{LONG if n == 2 else "p"}", ext4, 0.5 GB') for n in range(1, 129)], [POWER])
+ONE = ("Samsung SSD 990 PRO · 1.0 TB", "Serial S6Z1NJ0W · now nvme0n1 · 1 partition", "Everything on it will be lost.",
+       [("lost", 1000 * GB, "Data", "1.0 TB")], AFTER, [("h", "What will be lost"), ("l", 'Partition 1: "Data", ext4, 1.0 TB')], [POWER])
+
+
+def many(count, size, now):
+    """A disk full of partitions of so many GB each. The second has a long name, which the strip has no room for."""
+    return ("Samsung SSD 990 PRO · 1.0 TB", f"Serial S6Z1NJ0W · now nvme0n1 · {count} partitions", "Everything on it will be lost.",
+            now, AFTER, [("h", "What will be lost")] + [("l", f'Partition {n}: "{LONG if n == 2 else "p"}", ext4, {size}.0 GB')
+                                                       for n in range(1, count + 1)], [POWER])
+
+
+MANY = many(128, 7, [("lost", 7 * GB, "p", "7.0 GB")] * 128 + [("free", 104 * GB, "Free", "")])
+# A thousand of 1 GB: fifteen and more make a piece that can be seen, so each piece is fifteen of them.
+MOST = many(1000, 1, [("lost", 15 * GB, "", "")] * 66 + [("lost", 10 * GB, "", "")])
 
 
 def ask(sheet):
@@ -237,7 +314,9 @@ SCENES = {
     "choose-refused": lambda v: choose(v, 2, "This disk cannot be used: a PAX live medium (the boot stick, or a copy of it)."),
     "review": lambda v: plan(v, *USUAL),
     "review-blank": lambda v: plan(v, *BLANK),
+    "review-one": lambda v: plan(v, *ONE),
     "review-many": lambda v: plan(v, *MANY),
+    "review-most": lambda v: plan(v, *MOST, joined=True),
     "ask": ask,
     "changed": lambda v: message(v, "This disk has changed", "This disk has changed since you checked it. Nothing was written to your disks. "
                                  "Check it again.", "Back", "Check again"),
