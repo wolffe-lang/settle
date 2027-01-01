@@ -216,6 +216,8 @@ pub fn state(s: steps.Steps) -> List[str] {
     var out = List[str]()
     if s.state == steps.GOING {
         (mut out).push("Do not turn the computer off. Until this ends, the disk cannot be used.")
+        // Shown by window.install.closed and window.install.hung.
+        (mut out).push("Closing this window does not stop the installation.")
     } else if s.state == steps.DONE {
         (mut out).push(
             "Everything was written and checked. PAX has not been started from this disk yet.",
