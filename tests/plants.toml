@@ -64,7 +64,7 @@ file = "pages/pages.lu"
 within = "pub fn keyboard("
 edits = [["/ask/buttons/back", "/ask/buttons/erase"]]
 families = ["window"]
-red = ["window.ask", "window.ask.large", "window.ask.enter", "window.agreed", "window.changed"]
+red = ["window.ask", "window.ask.large", "window.ask.enter", "window.agreed", "window.changed", "window.install", "window.install.large", "window.install.closed", "window.install.hung", "window.install.done", "window.install.failed", "window.install.cut", "window.install.nowhere"]
 
 [[plant]]
 name = "leave the engine behind when the person goes back"
@@ -128,7 +128,7 @@ file = "steps/steps.lu"
 within = "pub fn feed("
 edits = [["s.state = UNKNOWN }", "s.state = FAILED }"]]
 families = ["steps"]
-red = ["steps.hole", "steps.text", "steps.version", "steps.early.end", "steps.other.step", "steps.other.total", "steps.skipped", "steps.after.end"]
+red = ["steps.hole", "steps.text", "steps.version", "steps.early.end", "steps.other.step", "steps.other.total", "steps.skipped", "steps.after.end", "steps.cut.unknown"]
 
 [[plant]]
 name = "say that nothing was written when that is not known"
@@ -159,13 +159,13 @@ name = "give the install a pipe to the window"
 file = "apply/apply.lu"
 edits = [["fs.create_private(path + \".out\")", "hose()"], ["/// What the report has more than before.", "fn hose() -> fs.File ! {io} {\n    let p = process.pipe() else |_| { return io }\n    p.write\n}\n\n/// What the report has more than before."]]
 families = ["window"]
-red = ["window.install", "window.install.large", "window.install.closed", "window.install.hung"]
+red = ["window.install", "window.install.large", "window.install.closed", "window.install.hung", "window.install.nowhere"]
 
 [[plant]]
 name = "wait for ever for an engine that has ended"
 file = "settle.lu"
 within = "fn follow("
-edits = [["    if over { flow.over(mut f) }\n", ""]]
+edits = [["    if over { flow.over(mut f) }", ""]]
 families = ["window"]
 red = ["window.install.cut"]
 
