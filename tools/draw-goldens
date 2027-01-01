@@ -342,7 +342,8 @@ SCENES = {
     "changed": lambda v: message(v, "This disk has changed", "This disk has changed since you checked it. Nothing was written to your disks. "
                                  "Check it again.", "Back", "Check again"),
     "reading": lambda v: message(v, "Reading the disks", "This writes nothing to your disks.", "Quit"),
-    "installing": lambda v: installing(v, "Installing PAX", ["Do not turn the computer off. Until this ends, the disk cannot be used."], "Copying PAX", 14, "14 of 22 steps are done"),
+    "installing": lambda v: installing(v, "Installing PAX", ["Do not turn the computer off. Until this ends, the disk cannot be used.",
+                                       "Closing this window does not stop the installation."], "Copying PAX", 14, "14 of 22 steps are done"),
     "installed": lambda v: installing(v, "PAX is installed", ["Everything was written and checked. PAX has not been started from this disk yet.",
                                       "Restart the computer, and remove the USB stick when the screen goes dark."], right_="Close"),
     "failed": lambda v: installing(v, "The installation did not finish", ["It stopped at this step: Copying PAX.", "The installer says: exit=2 no space",
