@@ -195,6 +195,8 @@ pub fn head(s: steps.Steps) -> str {
         "The installation did not finish"
     } else if s.state == steps.UNKNOWN {
         "The installer cannot be followed"
+    } else if s.state == steps.CUT {
+        "The installer stopped"
     } else {
         "Installing PAX"
     }
@@ -214,6 +216,8 @@ pub fn state(s: steps.Steps) -> List[str] {
     var out = List[str]()
     if s.state == steps.GOING {
         (mut out).push("Do not turn the computer off. Until this ends, the disk cannot be used.")
+        // Shown by window.install.closed and window.install.hung.
+        (mut out).push("Closing this window does not stop the installation.")
     } else if s.state == steps.DONE {
         (mut out).push(
             "Everything was written and checked. PAX has not been started from this disk yet.",
@@ -232,9 +236,15 @@ pub fn state(s: steps.Steps) -> List[str] {
             ": {s.reason}."
         }
         (mut out).push("Nothing was written to your disks{why}")
-        (mut out).push("Go back and check the disk again.")
+        (mut out).push("Start the installer again to check the disk.")
     } else {
-        (mut out).push("It stopped at this step: {phase(s.phase)}.")
+        (mut out).push(
+            if s.state == steps.CUT {
+                "It ended without saying how."
+            } else {
+                "It stopped at this step: {phase(s.phase)}."
+            },
+        )
         if s.reason != "" { (mut out).push("The installer says: {s.reason}") }
         (mut out).push(
             "The disk may be partly written. Do not start the computer from it. Start the installation again; it cannot resume.",

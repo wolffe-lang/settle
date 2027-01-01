@@ -1,15 +1,19 @@
 //! settle: the graphical installer for PAX, as far as it goes: the person chooses a disk, reads what an install would erase, keep and
-//! write, and is asked once more. It writes to no disk. What it shows comes from the installer's engine, which it starts as another
-//! process.
+//! write, and is asked once more. It writes to no disk itself. What it shows comes from the installer's engine, which it starts as
+//! another process.
 //!
 //! ```text
-//! settle [--user NAME] [--games] [--fonts DIRECTORY] [--light] ENGINE [WORD...]
+//! settle [--user NAME] [--games] [--fonts DIRECTORY] [--light] [--report DIRECTORY] ENGINE [WORD...]
 //! ```
 //!
 //! After a yes it prints `agreed DISK ID` and ends with 0; the engine takes that id in place of a typed confirmation, and refuses if
 //! the disk is not as it was shown. If the person leaves it prints `left` and ends with 0. Without a window it ends with 1, and with 2
 //! if its words make no sense.
+//!
+//! With `--report` it starts the install after the yes, and prints `installing FILE`: the engine writes to that file, in the
+//! directory, how far it is. The install does not end with the window.
 
+use apply
 use engine
 use flow
 use pages
@@ -27,6 +31,7 @@ struct Words {
     games: bool,
     fonts: str,
     dark: bool,
+    report: str,
     program: List[str],
 }
 
@@ -41,6 +46,7 @@ fn words_of(said: List[str]) -> Words ! {usage} {
         games: false,
         fonts: theme.FONTS,
         dark: true,
+        report: "",
         program: List[str](),
     }
     var i = 0
@@ -51,9 +57,11 @@ fn words_of(said: List[str]) -> Words ! {usage} {
             w.games = true
         } else if word == "--light" {
             w.dark = false
-        } else if word == "--user" || word == "--fonts" {
+        } else if word == "--user" || word == "--fonts" || word == "--report" {
             if i == said.len { return usage }
-            if word == "--user" { w.user = said[i] } else { w.fonts = said[i] }
+            if word == "--user" { w.user = said[i] }
+            if word == "--fonts" { w.fonts = said[i] }
+            if word == "--report" { w.report = said[i] }
             i += 1
         } else if word.starts_with("-") {
             return usage
@@ -112,6 +120,26 @@ fn put(mut e: engine.Engine, mut w: poll.Waiter, mut f: flow.Flow, words: Words)
     }
 }
 
+// The person has agreed: have the engine install, and say where its report is.
+fn begin(mut r: apply.Run, mut f: flow.Flow, words: Words) {
+    let a = apply.install(f.target, words.user, words.games, f.shown.id, f.shown.person)
+    apply.start(mut r, words.program, a, words.report) else |_| {
+        complain("the install cannot be started")
+        flow.unstarted(mut f)
+        return
+    }
+    print("installing {r.report}")
+    flow.install(mut f)
+}
+
+// How far the install is now. Its end is looked for first, so that nothing it wrote before that is missed.
+fn follow(mut r: apply.Run, mut f: flow.Flow) {
+    if !r.going { return }
+    let over = apply.ended(mut r)
+    flow.heard(mut f, apply.more(mut r))
+    if over { flow.over(mut f) }
+}
+
 fn run(words: Words) -> int {
     var w = poll.open() else |_| { return 1 }
     let wish = ui.Wish {
@@ -128,8 +156,10 @@ fn run(words: Words) -> int {
     let line = ui.watch(u, mut w) else |_| { return 1 }
     var e = engine.engine(words.program)
     var f = flow.begin(words.user)
+    var r = apply.none()
     var over = false
     var step = -1
+    var state = -1
     var asked = 0
     var wants = poll.READ
     loop {
@@ -140,13 +170,16 @@ fn run(words: Words) -> int {
                 asked = f.serial
                 put(mut e, mut w, mut f, words)
             }
+            if f.step == flow.AGREED && words.report != "" { begin(mut r, mut f, words) }
             if f.step == flow.LEFT || f.step == flow.AGREED { break }
-            if f.step != step {
+            // An install that has ended has another title, and a button for the keyboard.
+            if f.step != step || f.how.state != state {
                 // Another review is read from its beginning.
                 if f.step == flow.REVIEW && step != flow.ASK { ui.reveal(mut u, "/in/lines", 0) }
                 ui.focus(mut u, pages.keyboard(f))
                 ui.title(mut u, pages.title(f))
                 step = f.step
+                state = f.how.state
             }
             show(mut u, f)
             more = event(mut u, mut f)
@@ -156,16 +189,20 @@ fn run(words: Words) -> int {
         let want = ui.interest(mut u)
         if want != wants { poll.modify(mut w, line, want) else |_| { return 1 } }
         wants = want
-        let there = poll.wait(mut w, 0, if ui.wants_page(u) then 0 else -1) else |_| { return 1 }
+        let there = poll.wait(mut w, 0, if ui.wants_page(u) then 0 else apply.next(r)) else |_| {
+            return 1
+        }
         for x in there.ready { if x.key == line { ui.ready(mut u) } }
         if engine.hear(mut e, mut w, there.ready) {
             flow.answered(mut f, review.read(engine.text(e)))
         }
+        follow(mut r, mut f)
     }
     engine.forget(mut e, mut w)
     ui.end(take u)
     if over { return 1 }
-    if f.step == flow.AGREED { print("agreed {f.target} {f.shown.id}") } else { print("left") }
+    if f.step == flow.AGREED { print("agreed {f.target} {f.shown.id}") }
+    if f.step == flow.LEFT && r.report == "" { print("left") }
     0
 }
 
@@ -177,7 +214,7 @@ fn main() -> int {
     }
     let words = words_of(said) else |_| {
         complain(
-            "usage: settle [--user NAME] [--games] [--fonts DIRECTORY] [--light] ENGINE [WORD...]",
+            "usage: settle [--user NAME] [--games] [--fonts DIRECTORY] [--light] [--report DIRECTORY] ENGINE [WORD...]",
         )
         return 2
     }

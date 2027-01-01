@@ -34,7 +34,7 @@ pub fn keyboard(f: flow.Flow) -> str {
     if f.step == flow.INSTALL {
         return if f.how.state == steps.GOING then "" else "/in/buttons/close"
     }
-    "/in/buttons/back"
+    if flow.can_back(f) then "/in/buttons/back" else "/in/buttons/quit"
 }
 
 /// The window's title: the page, and then the program.

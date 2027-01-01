@@ -3,12 +3,12 @@
 settle: the graphical installer for [PAX](https://github.com/wolffe-lang/pax), in
 [wolf](https://github.com/wolffe-lang/wolf-lang) with [timber](https://github.com/wolffe-lang/timber), the toolkit of its desktop.
 
-**Status: early. It installs nothing yet.** It shows the disks, draws the chosen one as it is and as it would be, says
-what an install would erase, keep and write, and asks once more. After a yes it says which disk was agreed to, and ends. The page that
-shows an install in progress is not there yet.
+**Status: early. It has not installed PAX on any disk yet.** It shows the disks, draws the chosen one as it is and as it would be, says
+what an install would erase, keep and write, and asks once more. After a yes it says which disk was agreed to, and ends. With
+`--report` it has the engine install, and shows how far that is; so far only a stand-in for the engine has been started that way.
 
 ```sh
-settle [--user NAME] [--games] [--fonts DIRECTORY] [--light] ENGINE [WORD...]
+settle [--user NAME] [--games] [--fonts DIRECTORY] [--light] [--report DIRECTORY] ENGINE [WORD...]
 ```
 
 `ENGINE` is PAX's text installer, `pax-install`, or whatever starts it with the rights to read the disks. Settle asks it with
@@ -18,6 +18,9 @@ If the person agrees, settle prints `agreed DISK ID` and ends with 0. The engine
 refuses if the disk is not as it was shown. If the person leaves, it prints `left` and ends with 0. Without a window it ends with 1,
 and with 2 if its words make no sense.
 
+**`--report DIRECTORY` erases a disk after the yes.** The engine is then started with `--install`, and settle prints `installing FILE`:
+the engine writes to that file how far it is, and settle reads it there. What the engine says goes to a file beside it.
+
 ## What it promises
 
 - **Nothing is chosen for the person.** No disk is selected at first, and no page opens with the keyboard on what erases.
@@ -25,6 +28,8 @@ and with 2 if its words make no sense.
 - **The disk is looked at again after the yes.** If anything about it differs from the page, nothing goes on.
 - **There is no most.** A hundred thousand partitions are read, and a list scrolls.
 - **A disk that does not answer never freezes the window.** The engine is another process, and the person can leave at any time.
+- **An install does not end with the window.** It is a session of its own and holds nothing of the window's, so it goes on if the window
+  is closed, or ended because it hangs.
 - **Tests first.** A row is committed failing before the code that turns it green, and planted faults show that the rows can fail.
 
 ## Working on it

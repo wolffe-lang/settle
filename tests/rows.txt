@@ -34,6 +34,7 @@ review.start.odd
 review.bytes.odd
 review.ranges.odd
 review.many
+review.confirm
 words.disk
 words.disk.unnamed
 words.facts
@@ -78,6 +79,7 @@ words.untouched.plan
 words.not.sure
 words.changed.late
 words.unknown
+words.cut
 flow.begin
 flow.choose
 flow.none.selected
@@ -108,6 +110,8 @@ flow.leave
 flow.install
 flow.install.close
 flow.install.unasked
+flow.unstarted
+flow.install.over
 bar.unknown
 bar.unreadable
 bar.empty
@@ -139,6 +143,10 @@ steps.skipped
 steps.after.end
 steps.hostile
 steps.new.field
+steps.cut
+steps.cut.silent
+steps.cut.unknown
+steps.over.done
 scenes.choose-800x600-dark
 scenes.choose-800x600-light
 scenes.choose-1280x1024-dark
@@ -195,6 +203,14 @@ scenes.failed-800x600-dark
 scenes.failed-800x600-light
 scenes.failed-1280x1024-dark
 scenes.failed-1280x1024-light
+scenes.cut-800x600-dark
+scenes.cut-800x600-light
+scenes.cut-1280x1024-dark
+scenes.cut-1280x1024-light
+scenes.nowhere-800x600-dark
+scenes.nowhere-800x600-light
+scenes.nowhere-1280x1024-dark
+scenes.nowhere-1280x1024-light
 window.choose
 window.choose.large
 window.review
@@ -208,3 +224,11 @@ window.changed
 window.closed
 window.silent
 window.back
+window.install
+window.install.large
+window.install.closed
+window.install.hung
+window.install.done
+window.install.failed
+window.install.cut
+window.install.nowhere

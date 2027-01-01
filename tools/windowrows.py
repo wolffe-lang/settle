@@ -2,6 +2,7 @@
 installer's engine. A window's picture is compared with one that tools/draw-goldens drew. tools/check-rows calls `play`."""
 import lzma
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -29,7 +30,13 @@ YES = "key tab\nkey enter\n"
 BACK = at("Check what will be erased")
 # The name of a row, the size, what is in the engine's directory beside its usual answers, the steps, the picture that `save` must have
 # made, what the program prints, and what the engine was asked.
+ID = "a" * 64
+YES_INSTALL = ASKED + YES
+INSTALLING = YES_INSTALL + at("Installing PAX")
+REPORT = "installing REPORT.progress"
 DISKS, PLAN = "--choices", "--review --target nvme0n1 --user sam --games no"
+WHOLE = [DISKS, PLAN, PLAN, "--install --target nvme0n1 --user sam --games no "
+         f"--reviewed {ID} --person-agreed {ID} --seed NAME --progress REPORT.progress"]
 ROWS = [
     ("window.choose", SMALL, {}, CHOSEN + SAVE, "choose-one", None, [DISKS]),
     ("window.choose.large", LARGE, {}, CHOSEN + SAVE, "choose-one", None, [DISKS]),
@@ -40,15 +47,31 @@ ROWS = [
     # Enter at once, or Escape, goes back, and the engine is asked nothing more.
     ("window.ask.enter", SMALL, {}, ASKED + "key enter\n" + BACK + SAVE, "review", None, [DISKS, PLAN]),
     ("window.ask.escape", SMALL, {}, ASKED + "key escape\n" + BACK + SAVE, "review", None, [DISKS, PLAN]),
-    ("window.agreed", SMALL, {}, ASKED + YES + "wait exit 0\n", None, "agreed nvme0n1 " + "a" * 64, [DISKS, PLAN, PLAN]),
+    ("window.agreed", SMALL, {}, ASKED + YES + "wait exit 0\n", None, "agreed nvme0n1 " + ID, [DISKS, PLAN, PLAN]),
     ("window.changed", SMALL, {"later": "other"}, ASKED + YES + at("This disk has changed") + SAVE, "changed", None, [DISKS, PLAN, PLAN]),
     ("window.closed", SMALL, {}, ASKED + "close\nwait exit 0\n", None, "left", [DISKS, PLAN]),
     # An engine that does not answer holds nothing up.
     ("window.silent", SMALL, {"silent": None}, "wait title Install PAX\nkey tab\n" + SAVE + "key enter\nwait exit 0\n", "reading", "left", [DISKS]),
-    # Whoever goes back does not wait for it, and it is stopped then. The server ends all that a window has started when the window ends,
-    # so this must be seen while the window is still there. It has time to start first, or it would be stopped before it wrote anything.
+    # Whoever goes back does not wait for it, and it is stopped then. It has time to start first, or it would be stopped before it wrote anything.
     ("window.back", SMALL, {"slow": None}, CHOSEN + "key enter\n" + at("Reading the disk") + "pause 3000\nkey enter\n"
      + at("Choose a disk") + "pause 10000\nsave it\n", "choose-one", None, [DISKS, PLAN]),
+    # With a place for its report the install is started. Whatever becomes of the window, the install goes on to its end.
+    ("window.install", SMALL, {"wait": None}, INSTALLING + SAVE, "installing", REPORT, WHOLE),
+    ("window.install.large", LARGE, {"wait": None}, INSTALLING + SAVE, "installing", REPORT, WHOLE),
+    ("window.install.closed", SMALL, {"wait": None}, INSTALLING + "pause 1500\nclose\nwait exit 0\n", None, REPORT, WHOLE),
+    # The window is stopped in the middle. It is asked whether it is alive once the user does something, has three seconds, and closing it
+    # then ends it and all of its group.
+    ("window.install.hung", SMALL, {"wait": None, "hang": None}, INSTALLING + "pause 3000\nkey tab\npause 6000\nclose\nwait exit 137\n",
+     None, "horizon-headless: settle does not answer and is ended", WHOLE),
+    ("window.install.done", SMALL, {}, YES_INSTALL + at("PAX is installed") + SAVE + "key enter\nwait exit 0\n", "installed", REPORT, WHOLE),
+    ("window.install.failed", SMALL, {"fails": None}, YES_INSTALL + at("The installation did not finish") + SAVE + "key enter\nwait exit 0\n",
+     "failed", REPORT, WHOLE),
+    # An engine that ends without a word leaves no page that waits for ever.
+    ("window.install.cut", SMALL, {"dies": None}, YES_INSTALL + at("The installer stopped") + SAVE + "key enter\nwait exit 0\n",
+     "cut", REPORT, WHOLE),
+    # Without a place for its report nothing is started.
+    ("window.install.nowhere", SMALL, {"nowhere": None}, YES_INSTALL + at("The installation could not start") + SAVE
+     + "key enter\nwait exit 0\n", "nowhere", "left", [DISKS, PLAN, PLAN]),
 ]
 
 
@@ -100,7 +123,7 @@ def once(program, server, row):
     # The server refuses a directory that others may write to, and a socket's path has a short most.
     at = Path(tempfile.mkdtemp(prefix="settle-", dir="/tmp")).resolve()
     engine = at / "engine"
-    for part in ("home", "server", "engine"):
+    for part in ("home", "server", "engine", "report"):
         (at / part).mkdir(mode=0o700)
     for part in ("disks", "review", "engine"):
         shutil.copy(ROOT / "tests/window" / part, engine / part)
@@ -109,21 +132,29 @@ def once(program, server, row):
     wide, high = (int(x) for x in size.split("x"))
     many = int(scale[0])
     (at / "steps").write_text(OPEN.format(wide, high, *(int(x) - 1 for x in screen.split("x"))) + steps)
+    # A file and no pipe: whoever reads a pipe to its end also waits for every program that the window has left behind, and then finds
+    # none.
+    said = open(at / "said", "w")
+    report = ["--report", at / ("nowhere" if "nowhere" in files else "report")] if name.startswith("window.install") else []
     host = subprocess.Popen(
         [server, "--screen", screen, "--scale", scale, "--scenario", at / "steps", at / "server", "--", program, "--user", "sam",
-         "--fonts", ROOT / ".deps/glyph/fonts", engine / "engine", engine],
+         "--fonts", ROOT / ".deps/glyph/fonts", *report, engine / "engine", engine],
         cwd=at / "home", env={"PATH": "/usr/bin:/bin", "HOME": str(at / "home"), "SHELL": "/bin/sh", "LANG": "C.UTF-8"},
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        stdout=said, stderr=subprocess.STDOUT, start_new_session=True)
+    said.close()
     try:
-        out, _ = host.communicate(timeout=120)
+        host.wait(timeout=120)
     except subprocess.TimeoutExpired:
         os.killpg(host.pid, signal.SIGKILL)
-        out, _ = host.communicate()
-        return "no end after 120 s: " + out[-600:]
+        host.wait()
+        return "no end after 120 s: " + (at / "said").read_text()[-600:]
+    # A report has a name that no other one has.
+    named = lambda text: re.sub(r"install-\d+-\d+", "NAME", re.sub(re.escape(f"{at}/report/") + r"install-\d+-\d+", "REPORT", text))
+    out = named((at / "said").read_text())
     wrong = "" if host.returncode == 0 else f"exit {host.returncode}: {out[-600:]}"
     if not wrong and says is not None and says not in out.splitlines():
         wrong = f"it printed {out[-600:]!r}"
-    was = (engine / "asked").read_text().splitlines() if (engine / "asked").exists() else []
+    was = named((engine / "asked").read_text()).splitlines() if (engine / "asked").exists() else []
     if not wrong and was != asked:
         wrong = f"the engine was asked {was}"
     if not wrong and picture:
@@ -133,6 +164,15 @@ def once(program, server, row):
             keep = ROOT / ".work" / "rows" / f"{name}.screen"
             keep.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(at / "home/it", keep)
+    if "wait" in files:
+        # The window is gone, and only now the install may go on.
+        (engine / "go").touch()
+        end = time.monotonic() + 20
+        while time.monotonic() < end and not (engine / "finished").exists():
+            time.sleep(0.1)
+        lines = "".join(x.read_text() for x in (at / "report").glob("*.progress")).splitlines()
+        if not wrong and (not (engine / "finished").exists() or '"complete"' not in lines[-1]):
+            wrong = f"the install did not go on without the window: {len(lines)} lines"
     if (engine / "pids").exists():
         time.sleep(0.3)
         left = [p for p in (int(x) for x in (engine / "pids").read_text().split()) if alive(p)]

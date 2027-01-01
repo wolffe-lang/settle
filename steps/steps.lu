@@ -15,6 +15,9 @@ pub const FAILED: int = 2
 /// The lines make no sense. That says nothing about the install, which may go on.
 pub const UNKNOWN: int = 3
 
+/// The engine has ended, and its lines do not say how. The disk may be partly written.
+pub const CUT: int = 4
+
 /// How far it is.
 pub struct Steps {
     pub state: int,
@@ -107,6 +110,11 @@ fn take_line(mut s: Steps, said: str) -> () ! {odd} {
     }
     s.steps = steps
     s.lines += 1
+}
+
+/// The engine has ended, and all that it wrote was fed. A report without its last line, or one that makes no sense, has no other end.
+pub fn over(mut s: Steps) {
+    if s.state == GOING || s.state == UNKNOWN { s.state = CUT }
 }
 
 /// More of the file. Answers whether anything is different now.

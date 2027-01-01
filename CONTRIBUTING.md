@@ -26,7 +26,8 @@ pixels should change.
 - `steps/` reads how far an install is, from the file that the engine writes. It never takes what it cannot read for a success or a failure.
 - `flow/` says which page the person is at and what the engine is asked next. It knows no window, program or clock.
 - `pages/` says what stands on each page. Lengths are in points.
-- `engine/` starts the engine and hears it, and never waits for it.
+- `engine/` asks the engine what it only reads, hears it, and never waits for it.
+- `apply/` starts an install so that it outlives the window, and reads its report. It cannot stop one.
 
 `tools/check-source` holds what may use what.
 

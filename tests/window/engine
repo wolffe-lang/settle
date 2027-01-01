@@ -2,9 +2,40 @@
 # Stands in for the installer's engine: it writes down how it was asked and answers with files. DIR is its first word. DIR/later, if
 # there, is the answer to every review but the first. DIR/silent makes it say nothing for a minute, and with DIR/slow it writes down eight
 # seconds after it was asked for a review that nobody stopped it.
+#
+# Asked to install, it writes the lines of an install of 22 steps to the file behind `--progress`, and says each step on its standard
+# output too; if that fails, it ends. In the middle of step 15 it can be made to stop its window (DIR/hang), to fail (DIR/fails), to end
+# without a word (DIR/dies), or to wait until there is a DIR/go (DIR/wait). At its end it writes DIR/finished.
 at=$1; shift
 echo "$*" >> "$at/asked"
 echo $$ >> "$at/pids"
+line() {
+    n=$((n + 1))
+    printf '{"v":1,"sequence":%d,"phase":"%s","state":"%s","step":%d,"steps":22,"last_durable":null,"code":"%s"%s}\n' "$n" "$1" "$2" "$3" "$4" "$5" >> "$file"
+}
+if [ "$1" = --install ]; then
+    # Only the three usual files may be open: one more would be the window's, and be held after its end.
+    for n in 3 4 5 6 7 8 9; do if [ -e "/dev/fd/$n" ]; then echo "holds $n" >> "$at/asked"; fi; done
+    while [ "$1" != --progress ]; do shift; done
+    file=$2 n=0 step=0
+    while [ $step -lt 22 ]; do
+        step=$((step + 1)) phase=step
+        if [ $step = 15 ]; then phase=root; fi
+        line $phase started $step ok
+        if [ $step = 15 ]; then
+            if [ -e "$at/hang" ]; then kill -STOP $PPID; fi
+            if [ -e "$at/fails" ]; then line root failed 15 command_failed ',"reason":"exit=2 no space"'; exit 1; fi
+            if [ -e "$at/dies" ]; then exit 1; fi
+            if [ -e "$at/wait" ]; then while [ ! -e "$at/go" ]; do sleep 0.1; done; fi
+        fi
+        line $phase durable $step ok
+        echo "step $step" || exit 1
+        echo "step $step" >&2 || exit 1
+    done
+    line result complete 22 ok
+    echo finished > "$at/finished"
+    exit 0
+fi
 if [ -e "$at/silent" ]; then exec sleep 60; fi
 if [ -e "$at/slow" ] && [ "$1" = --review ]; then sleep 8; echo late >> "$at/asked"; exit 0; fi
 if [ "$1" = --choices ]; then exec cat "$at/disks"; fi
